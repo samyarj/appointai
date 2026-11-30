@@ -13,38 +13,13 @@ import {
   removeAuthToken,
   setAuthToken,
 } from "../api";
-
-interface NotificationSettings {
-  email: boolean;
-  push: boolean;
-  reminders: boolean;
-  weeklyDigest: boolean;
-}
-
-interface PrivacySettings {
-  profileVisibility: "public" | "private" | "friends";
-  showActivity: boolean;
-}
-
-interface User {
-  id: number;
-  name: string;
-  email: string;
-  avatar?: string;
-  join_date?: string;
-  timezone?: string;
-  date_format?: string;
-  time_format?: string;
-  theme?: string;
-  notifications?: NotificationSettings;
-  privacy?: PrivacySettings;
-  is_verified?: boolean;
-}
+import type { User } from "../types";
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<any>;
+  login: (email: string, password: string) => Promise<unknown>;
+  register: (name: string, email: string, password: string) => Promise<unknown>;
   logout: () => void;
   updateUser: (userData: Partial<User>) => void;
 }
@@ -70,15 +45,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   useEffect(() => {
     const initializeAuth = async () => {
       try {
-        // Check if user is already logged in
         const storedUser = getUserInfo();
         if (storedUser) {
-          // Verify token is still valid by fetching current user
           const currentUser = await authAPI.getCurrentUser();
           setUser(currentUser);
         }
-      } catch (error) {
-        // Token is invalid, clear stored data
+      } catch {
         removeUserInfo();
         removeAuthToken();
       } finally {
@@ -89,7 +61,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     initializeAuth();
   }, []);
 
-  // Apply theme when user.theme changes
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -98,7 +69,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const isDark =
         theme === "dark" || (theme === "auto" && mediaQuery.matches);
 
-      // Clean up legacy class on body just in case it persisted from previous versions
       document.body.classList.remove("dark");
 
       if (isDark) {
@@ -117,28 +87,35 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     mediaQuery.addEventListener("change", handleSystemChange);
-
     return () => {
       mediaQuery.removeEventListener("change", handleSystemChange);
     };
   }, [user]);
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await authAPI.login(email, password);
-      // Set token first so subsequent requests are authenticated
-      setAuthToken(response.access_token);
+    const response = await authAPI.login(email, password);
+    setAuthToken(response.access_token);
+    const currentUser = await authAPI.getCurrentUser();
+    setUser(currentUser);
+    setUserInfo({
+      id: currentUser.id,
+      name: currentUser.name,
+      email: currentUser.email,
+    });
+    return response;
+  };
 
-      // Fetch full user details immediately to get theme and other preferences
-      const currentUser = await authAPI.getCurrentUser();
-
-      setUser(currentUser);
-      setUserInfo(currentUser);
-
-      return response;
-    } catch (error) {
-      throw error;
-    }
+  const register = async (name: string, email: string, password: string) => {
+    const response = await authAPI.register(name, email, password);
+    setAuthToken(response.access_token);
+    const currentUser = await authAPI.getCurrentUser();
+    setUser(currentUser);
+    setUserInfo({
+      id: currentUser.id,
+      name: currentUser.name,
+      email: currentUser.email,
+    });
+    return response;
   };
 
   const logout = () => {
@@ -152,7 +129,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (user) {
       const updatedUser = { ...user, ...userData };
       setUser(updatedUser);
-      setUserInfo(updatedUser);
+      setUserInfo({
+        id: updatedUser.id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+      });
     }
   };
 
@@ -160,6 +141,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user,
     loading,
     login,
+    register,
     logout,
     updateUser,
   };

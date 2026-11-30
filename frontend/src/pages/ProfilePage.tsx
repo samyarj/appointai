@@ -2,34 +2,23 @@ import React, { useState, useEffect, useCallback } from "react";
 import { fetchAPI, authAPI } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { useRefresh } from "../contexts/RefreshContext";
-
-type UserProfile = {
-  id: number;
-  name: string;
-  email: string;
-  avatar?: string | null;
-  join_date?: string;
-  timezone?: string;
-  date_format?: string;
-  time_format?: string;
-  theme?: string;
-  notifications?: {
-    email: boolean;
-    push: boolean;
-    reminders: boolean;
-    weeklyDigest: boolean;
-  };
-  privacy?: {
-    profileVisibility: string;
-    showActivity: boolean;
-  };
-};
+import type { User } from "../types";
+import {
+  User as UserIcon,
+  SlidersHorizontal,
+  Bell,
+  Shield,
+  LogOut,
+  Check,
+  Sun,
+  Moon,
+  Monitor,
+  AlertCircle,
+} from "lucide-react";
 
 type TabType = "profile" | "preferences" | "notifications" | "privacy";
 
-// Custom hook for debounced profile updates
-const useDebouncedProfileUpdate = (delay: number = 300) => {
-  const [isSaving, setIsSaving] = useState(false);
+const useDebouncedProfileUpdate = (delay: number = 350) => {
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "saving" | "success" | "error"
   >("idle");
@@ -39,30 +28,22 @@ const useDebouncedProfileUpdate = (delay: number = 300) => {
   > | null>(null);
 
   const debouncedUpdate = useCallback(
-    async (profileData: Partial<UserProfile>) => {
-      // Clear existing timeout
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
+    (profileData: Partial<User>) => {
+      if (timeoutId) clearTimeout(timeoutId);
 
-      // Set new timeout
       const newTimeoutId = setTimeout(async () => {
-        setIsSaving(true);
         setSaveStatus("saving");
         setErrorMessage(null);
-
         try {
           await authAPI.updateProfile(profileData);
           setSaveStatus("success");
-          setTimeout(() => setSaveStatus("idle"), 2000); // Hide success message after 2 seconds
+          setTimeout(() => setSaveStatus("idle"), 2000);
         } catch (error) {
           setSaveStatus("error");
           setErrorMessage(
             error instanceof Error ? error.message : "Failed to save changes"
           );
-          setTimeout(() => setSaveStatus("idle"), 5000); // Hide error message after 5 seconds
-        } finally {
-          setIsSaving(false);
+          setTimeout(() => setSaveStatus("idle"), 4500);
         }
       }, delay);
 
@@ -71,29 +52,21 @@ const useDebouncedProfileUpdate = (delay: number = 300) => {
     [delay, timeoutId]
   );
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
+      if (timeoutId) clearTimeout(timeoutId);
     };
   }, [timeoutId]);
 
-  return {
-    debouncedUpdate,
-    isSaving,
-    saveStatus,
-    errorMessage,
-  };
+  return { debouncedUpdate, saveStatus, errorMessage };
 };
 
-const Profile: React.FC = () => {
-  const { logout, updateUser } = useAuth();
+const ProfilePage: React.FC = () => {
+  const { user: authUser, logout, updateUser } = useAuth();
   const { refreshKey } = useRefresh();
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>("profile");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const { debouncedUpdate, saveStatus, errorMessage } =
@@ -105,483 +78,417 @@ const Profile: React.FC = () => {
       .then(data => {
         setUser(data);
         setError(null);
-        // Also sync global user state
         updateUser(data);
       })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
   }, [refreshKey]);
 
-  // Get user initials for avatar
-  const getUserInitials = (name: string) => {
-    return name
+  const getUserInitials = (name: string) =>
+    name
       .split(" ")
-      .map(word => word[0])
+      .map(w => w[0])
       .join("")
       .toUpperCase()
       .slice(0, 2);
-  };
 
-  const handleInputChange = (field: string, value: string) => {
+  const handleInputChange = (field: keyof User, value: string) => {
     if (!user) return;
-
-    const updatedUser = { ...user, [field]: value };
-    setUser(updatedUser);
-
-    // Update global context immediately for things like theme
+    setUser({ ...user, [field]: value });
     updateUser({ [field]: value });
-
-    // Trigger debounced update for backend
     debouncedUpdate({ [field]: value });
   };
 
   const handleNestedInputChange = (
-    parent: string,
+    parent: "notifications" | "privacy",
     field: string,
     value: string | boolean
   ) => {
     if (!user) return;
-
-    const updatedUser = {
-      ...user,
-      [parent]: {
-        ...(user[parent as keyof typeof user] as Record<string, unknown>),
-        [field]: value,
-      },
+    const updatedNested = {
+      ...(user[parent] as unknown as Record<string, unknown>),
+      [field]: value,
     };
-    setUser(updatedUser);
-
-    // Trigger debounced update with nested data
-    const updateData = {
-      [parent]: {
-        ...(user[parent as keyof typeof user] as Record<string, unknown>),
-        [field]: value,
-      },
-    };
-    debouncedUpdate(updateData);
+    setUser({ ...user, [parent]: updatedNested } as User);
+    debouncedUpdate({ [parent]: updatedNested } as Partial<User>);
   };
 
-  const renderProfileTab = () => (
-    <div className="space-y-6">
-      <div className="flex items-center space-x-6">
-        <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-2xl font-bold shadow-lg">
-          {getUserInitials(user?.name || "")}
-        </div>
-        <div className="flex-1">
-          <button className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
-            Change Avatar
-          </button>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-            Upload a new profile picture (JPG, PNG max 5MB)
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Full Name
-          </label>
-          <input
-            type="text"
-            value={user?.name || ""}
-            onChange={e => handleInputChange("name", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Email Address
-          </label>
-          <input
-            type="email"
-            value={user?.email || ""}
-            onChange={e => handleInputChange("email", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Timezone
-          </label>
-          <select
-            value={user?.timezone || ""}
-            onChange={e => handleInputChange("timezone", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          >
-            <option value="America/New_York">Eastern Time (ET)</option>
-            <option value="America/Chicago">Central Time (CT)</option>
-            <option value="America/Denver">Mountain Time (MT)</option>
-            <option value="America/Los_Angeles">Pacific Time (PT)</option>
-            <option value="Europe/London">GMT</option>
-            <option value="Europe/Paris">CET</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Member Since
-          </label>
-          <input
-            type="text"
-            value={user?.join_date || ""}
-            disabled
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-600 dark:text-gray-300"
-          />
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderPreferencesTab = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Date Format
-          </label>
-          <select
-            value={user?.date_format || ""}
-            onChange={e => handleInputChange("date_format", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          >
-            <option value="MM/DD/YYYY">MM/DD/YYYY (12/31/2025)</option>
-            <option value="DD/MM/YYYY">DD/MM/YYYY (31/12/2025)</option>
-            <option value="YYYY-MM-DD">YYYY-MM-DD (2025-12-31)</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Time Format
-          </label>
-          <select
-            value={user?.time_format || ""}
-            onChange={e => handleInputChange("time_format", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          >
-            <option value="12h">12-hour (2:30 PM)</option>
-            <option value="24h">24-hour (14:30)</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-            Theme
-          </label>
-          <select
-            value={user?.theme || ""}
-            onChange={e => handleInputChange("theme", e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-700 dark:text-white"
-          >
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="auto">Auto (System)</option>
-          </select>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderNotificationsTab = () => (
-    <div className="space-y-6">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div>
-            <h4 className="font-medium text-gray-900 dark:text-gray-100">
-              Email Notifications
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Receive notifications via email
-            </p>
-          </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={user?.notifications?.email}
-              onChange={e =>
-                handleNestedInputChange(
-                  "notifications",
-                  "email",
-                  e.target.checked
-                )
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div>
-            <h4 className="font-medium text-gray-900 dark:text-gray-100">
-              Push Notifications
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Receive push notifications in browser
-            </p>
-          </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={user?.notifications?.push}
-              onChange={e =>
-                handleNestedInputChange(
-                  "notifications",
-                  "push",
-                  e.target.checked
-                )
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div>
-            <h4 className="font-medium text-gray-900 dark:text-gray-100">
-              Event Reminders
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Get reminded before events
-            </p>
-          </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={user?.notifications?.reminders}
-              onChange={e =>
-                handleNestedInputChange(
-                  "notifications",
-                  "reminders",
-                  e.target.checked
-                )
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div>
-            <h4 className="font-medium text-gray-900 dark:text-gray-100">
-              Weekly Digest
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Weekly summary of your activities
-            </p>
-          </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={user?.notifications?.weeklyDigest}
-              onChange={e =>
-                handleNestedInputChange(
-                  "notifications",
-                  "weeklyDigest",
-                  e.target.checked
-                )
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderPrivacyTab = () => (
-    <div className="space-y-6">
-      <div className="space-y-4">
-        <div className="p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
-          <h4 className="font-medium text-gray-900 dark:text-gray-100 mb-2">
-            Profile Visibility
-          </h4>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-            Choose who can see your profile
-          </p>
-          <select
-            value={user?.privacy?.profileVisibility}
-            onChange={e =>
-              handleNestedInputChange(
-                "privacy",
-                "profileVisibility",
-                e.target.value
-              )
-            }
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white dark:bg-gray-800 dark:text-white"
-          >
-            <option value="public">Public</option>
-            <option value="private">Private</option>
-            <option value="friends">Friends Only</option>
-          </select>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-          <div>
-            <h4 className="font-medium text-gray-900 dark:text-gray-100">
-              Show Activity Status
-            </h4>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Let others see when you're active
-            </p>
-          </div>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={user?.privacy?.showActivity}
-              onChange={e =>
-                handleNestedInputChange(
-                  "privacy",
-                  "showActivity",
-                  e.target.checked
-                )
-              }
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
-        </div>
-      </div>
-
-      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6">
-        <h4 className="text-lg font-semibold text-red-800 dark:text-red-300 mb-4">
-          Danger Zone
-        </h4>
-        <div className="space-y-3">
-          <button className="w-full px-4 py-2 border border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors">
-            Clear All Data
-          </button>
-          <button className="w-full px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
-            Delete Account
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  const tabs: {
+    id: TabType;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+  }[] = [
+    { id: "profile", label: "Profile", icon: UserIcon },
+    { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
+    { id: "notifications", label: "Notifications", icon: Bell },
+    { id: "privacy", label: "Privacy", icon: Shield },
+  ];
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="loader"></div>
-      </div>
+      <div className="h-96 rounded-2xl bg-white dark:bg-[#17181c] border border-[#e6e3da] dark:border-[#2a2d34] animate-pulse" />
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-red-500">{error}</p>
+      <div className="py-16 text-center text-rose-600 dark:text-rose-400 text-sm">
+        {error}
       </div>
     );
   }
 
   return (
-    <>
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg flex-1 flex flex-col overflow-hidden h-full">
-        {/* Header */}
-        <div className="p-6 pb-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-100 mb-2">
-                Profile & Settings
-              </h1>
-              <p className="text-gray-600 dark:text-gray-400">
-                Manage your account settings and preferences.
-              </p>
-              {/* Save Status Display */}
-              {saveStatus !== "idle" && (
-                <div className="mt-2">
-                  {saveStatus === "saving" && (
-                    <div className="flex items-center text-blue-600">
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
-                      Saving changes...
-                    </div>
-                  )}
-                  {saveStatus === "success" && (
-                    <div className="flex items-center text-green-600">
-                      <svg
-                        className="w-4 h-4 mr-2"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      Changes saved successfully!
-                    </div>
-                  )}
-                  {saveStatus === "error" && (
-                    <div className="flex items-center text-red-600">
-                      <svg
-                        className="w-4 h-4 mr-2"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      {errorMessage || "Failed to save changes"}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={logout}
-                className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-700 transition-colors"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-
-          {/* Tab Navigation */}
-          <div className="flex space-x-8 border-b border-gray-200 dark:border-gray-700">
-            {[
-              { id: "profile", label: "Profile", icon: "👤" },
-              { id: "preferences", label: "Preferences", icon: "⚙️" },
-              { id: "notifications", label: "Notifications", icon: "🔔" },
-              { id: "privacy", label: "Privacy", icon: "🔒" },
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as TabType)}
-                className={`pb-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                  activeTab === tab.id
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:border-gray-300 dark:hover:border-gray-600"
-                }`}
-              >
-                <span className="mr-2">{tab.icon}</span>
-                {tab.label}
-              </button>
-            ))}
-          </div>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Profile &amp; Settings
+          </h1>
+          <p className="text-xs text-[#68665f] dark:text-[#9c9b94] mt-0.5">
+            Changes auto-save to your account preferences
+          </p>
         </div>
 
-        {/* Content Area */}
-        <div className="flex-1 overflow-auto p-6">
-          {activeTab === "profile" && renderProfileTab()}
-          {activeTab === "preferences" && renderPreferencesTab()}
-          {activeTab === "notifications" && renderNotificationsTab()}
-          {activeTab === "privacy" && renderPrivacyTab()}
+        <div className="flex items-center gap-3">
+          {saveStatus === "saving" && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2d5bff] dark:text-[#7da0ff]">
+              <span className="w-3 h-3 rounded-full border-2 border-[#2d5bff]/30 border-t-[#2d5bff] animate-spin" />
+              Saving...
+            </span>
+          )}
+          {saveStatus === "success" && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              <Check className="w-3.5 h-3.5" /> Saved
+            </span>
+          )}
+          {saveStatus === "error" && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-3.5 h-3.5" />
+              {errorMessage || "Save failed"}
+            </span>
+          )}
+
+          <button
+            onClick={logout}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-900/50 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
         </div>
       </div>
-    </>
+
+      {/* Two-Column Settings Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <aside className="lg:col-span-3 space-y-1 bg-white dark:bg-[#17181c] rounded-2xl p-2 border border-[#e6e3da] dark:border-[#2a2d34] h-fit">
+          {tabs.map(tab => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-[#2d5bff]/10 dark:bg-[#4f77ff]/15 text-[#2d5bff] dark:text-[#7da0ff]"
+                    : "text-[#68665f] dark:text-[#9c9b94] hover:text-[#141413] dark:hover:text-[#f4f4f1] hover:bg-[#f7f6f2] dark:hover:bg-[#202227]"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </aside>
+
+        <div className="lg:col-span-9 bg-white dark:bg-[#17181c] rounded-2xl p-6 border border-[#e6e3da] dark:border-[#2a2d34]">
+          {activeTab === "profile" && (
+            <div className="space-y-6">
+              <div className="flex items-center gap-4 pb-6 border-b border-[#e6e3da] dark:border-[#2a2d34]">
+                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#2d5bff] to-[#6366f1] text-white text-xl font-bold flex items-center justify-center shadow-sm">
+                  {getUserInitials(user?.name || "U")}
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold">{user?.name}</h2>
+                  <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+                    {user?.email}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={user?.name || ""}
+                    onChange={e => handleInputChange("name", e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={user?.email || ""}
+                    onChange={e => handleInputChange("email", e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Timezone
+                  </label>
+                  <select
+                    value={user?.timezone || "America/New_York"}
+                    onChange={e =>
+                      handleInputChange("timezone", e.target.value)
+                    }
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+                  >
+                    <option value="UTC">UTC</option>
+                    <option value="America/New_York">Eastern Time (ET)</option>
+                    <option value="America/Chicago">Central Time (CT)</option>
+                    <option value="America/Denver">Mountain Time (MT)</option>
+                    <option value="America/Los_Angeles">
+                      Pacific Time (PT)
+                    </option>
+                    <option value="Europe/London">London (GMT)</option>
+                    <option value="Europe/Paris">Central European (CET)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Member Since
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    value={user?.join_date || ""}
+                    className="w-full px-3.5 py-2 text-sm font-mono-num rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f1efe9] dark:bg-[#202227]/50 text-[#68665f] dark:text-[#9c9b94]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "preferences" && (
+            <div className="space-y-6">
+              <div>
+                <label className="block text-xs font-semibold mb-2.5">
+                  Appearance Theme
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    { id: "light", label: "Studio Light", icon: Sun },
+                    { id: "dark", label: "Obsidian Dark", icon: Moon },
+                    { id: "auto", label: "Match System", icon: Monitor },
+                  ].map(option => {
+                    const Icon = option.icon;
+                    const active =
+                      (authUser?.theme || user?.theme || "light") === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => handleInputChange("theme", option.id)}
+                        className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all ${
+                          active
+                            ? "border-[#2d5bff] bg-[#2d5bff]/[0.06] dark:bg-[#4f77ff]/15 text-[#2d5bff] dark:text-[#7da0ff]"
+                            : "border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] hover:border-[#d3cfc3]"
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="text-xs font-semibold">
+                          {option.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Date Format
+                  </label>
+                  <select
+                    value={user?.date_format || "MM/DD/YYYY"}
+                    onChange={e =>
+                      handleInputChange("date_format", e.target.value)
+                    }
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227]"
+                  >
+                    <option value="MM/DD/YYYY">MM/DD/YYYY (11/29/2026)</option>
+                    <option value="DD/MM/YYYY">DD/MM/YYYY (29/11/2026)</option>
+                    <option value="YYYY-MM-DD">YYYY-MM-DD (2026-11-29)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">
+                    Time Format
+                  </label>
+                  <select
+                    value={user?.time_format || "12h"}
+                    onChange={e =>
+                      handleInputChange("time_format", e.target.value)
+                    }
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227]"
+                  >
+                    <option value="12h">12-hour (2:30 PM)</option>
+                    <option value="24h">24-hour (14:30)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "notifications" && (
+            <div className="space-y-3">
+              {[
+                {
+                  key: "email",
+                  title: "Email Notifications",
+                  desc: "Receive schedule updates and alerts via email",
+                },
+                {
+                  key: "push",
+                  title: "Browser Push Notifications",
+                  desc: "Get timely alerts right in your browser",
+                },
+                {
+                  key: "reminders",
+                  title: "Event Reminders",
+                  desc: "Receive reminders ahead of upcoming appointments",
+                },
+                {
+                  key: "weeklyDigest",
+                  title: "Weekly Digest",
+                  desc: "Summary of upcoming events and completed tasks",
+                },
+              ].map(item => {
+                const checked = Boolean(
+                  user?.notifications?.[
+                    item.key as keyof NonNullable<User["notifications"]>
+                  ]
+                );
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between p-4 rounded-xl bg-[#f7f6f2] dark:bg-[#202227]/70 border border-[#e6e3da] dark:border-[#2a2d34]"
+                  >
+                    <div>
+                      <h4 className="text-sm font-semibold">{item.title}</h4>
+                      <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+                        {item.desc}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      onClick={() =>
+                        handleNestedInputChange(
+                          "notifications",
+                          item.key,
+                          !checked
+                        )
+                      }
+                      className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
+                        checked
+                          ? "bg-[#2d5bff]"
+                          : "bg-[#d3cfc3] dark:bg-[#3a3e49]"
+                      }`}
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                          checked ? "translate-x-5" : "translate-x-0"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {activeTab === "privacy" && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-xl bg-[#f7f6f2] dark:bg-[#202227]/70 border border-[#e6e3da] dark:border-[#2a2d34]">
+                <h4 className="text-sm font-semibold mb-1">
+                  Profile Visibility
+                </h4>
+                <p className="text-xs text-[#68665f] dark:text-[#9c9b94] mb-3">
+                  Choose who can view your profile details
+                </p>
+                <select
+                  value={user?.privacy?.profileVisibility || "public"}
+                  onChange={e =>
+                    handleNestedInputChange(
+                      "privacy",
+                      "profileVisibility",
+                      e.target.value
+                    )
+                  }
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-white dark:bg-[#17181c]"
+                >
+                  <option value="public">Public</option>
+                  <option value="private">Private</option>
+                  <option value="friends">Friends Only</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between p-4 rounded-xl bg-[#f7f6f2] dark:bg-[#202227]/70 border border-[#e6e3da] dark:border-[#2a2d34]">
+                <div>
+                  <h4 className="text-sm font-semibold">
+                    Show Activity Status
+                  </h4>
+                  <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+                    Let collaborators see when you are active
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(user?.privacy?.showActivity)}
+                  onClick={() =>
+                    handleNestedInputChange(
+                      "privacy",
+                      "showActivity",
+                      !user?.privacy?.showActivity
+                    )
+                  }
+                  className={`w-11 h-6 rounded-full transition-colors p-0.5 ${
+                    user?.privacy?.showActivity
+                      ? "bg-[#2d5bff]"
+                      : "bg-[#d3cfc3] dark:bg-[#3a3e49]"
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                      user?.privacy?.showActivity
+                        ? "translate-x-5"
+                        : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 };
 
-export default Profile;
+export default ProfilePage;

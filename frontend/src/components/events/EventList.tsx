@@ -1,9 +1,26 @@
 import React from "react";
 import type { Event } from "../../types";
+import { useAuth } from "../../contexts/AuthContext";
+import {
+  parseLocalDate,
+  formatDisplayTime,
+  toLocalDateString,
+} from "../../utils/date";
+import {
+  Calendar,
+  Clock,
+  Tag,
+  Repeat,
+  ChevronDown,
+  ChevronRight,
+  Edit3,
+  Trash2,
+  Hourglass,
+} from "lucide-react";
 
 interface EventListProps {
   events: Event[];
-  allEvents: Event[]; // For finding children/parents
+  allEvents: Event[];
   today: Date;
   getCategoryName: (id?: number) => string;
   getCategoryColor: (id?: number) => string;
@@ -24,15 +41,18 @@ export const EventList: React.FC<EventListProps> = ({
   expandedSeries,
   toggleSeries,
 }) => {
+  const { user } = useAuth();
+  const todayStr = toLocalDateString(today);
+
   if (events.length === 0) {
     return (
-      <div className="text-center py-12">
-        <div className="text-gray-400 dark:text-gray-600 text-6xl mb-4">📅</div>
-        <h3 className="text-lg font-medium text-gray-500 dark:text-gray-400 mb-2">
-          No events found
+      <div className="bg-white dark:bg-[#17181c] rounded-2xl border border-dashed border-[#e6e3da] dark:border-[#2a2d34] py-14 text-center">
+        <Calendar className="w-10 h-10 mx-auto text-[#68665f]/50 mb-3" />
+        <h3 className="text-sm font-semibold text-[#141413] dark:text-[#f4f4f1]">
+          No events match your filters
         </h3>
-        <p className="text-gray-400 dark:text-gray-500 mb-6">
-          There are no events matching your filter.
+        <p className="text-xs text-[#68665f] dark:text-[#9c9b94] mt-1">
+          Try switching filters or create a new scheduled block.
         </p>
       </div>
     );
@@ -46,270 +66,192 @@ export const EventList: React.FC<EventListProps> = ({
     if (!seenParents.has(parentId)) {
       seenParents.add(parentId);
       const parentEvent = allEvents.find(e => e.id === parentId) || event;
-      const children = allEvents.filter(e => e.original_event_id === parentId);
-      children.sort(
-        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-      );
+      const children = allEvents
+        .filter(e => e.original_event_id === parentId)
+        .sort(
+          (a, b) =>
+            parseLocalDate(a.date).getTime() - parseLocalDate(b.date).getTime()
+        );
       groupedEvents.push({ parent: parentEvent, children });
     }
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {groupedEvents.map(({ parent, children }) => {
-        const eventDate = new Date(parent.date + "T00:00:00");
-        const isPast = eventDate < today;
-        const isToday = eventDate.toDateString() === today.toDateString();
+        const eventDate = parseLocalDate(parent.date);
+        const isToday = parent.date === todayStr;
+        const isPast = eventDate < today && !isToday;
         const categoryColor = getCategoryColor(parent.category_id);
         const hasChildren = parent.is_recurring && children.length > 0;
         const isExpanded = expandedSeries[parent.id];
 
         return (
-          <div key={parent.id} className="mb-4">
+          <div key={parent.id}>
             <div
-              className={`border rounded-xl p-6 transition-all duration-200 hover:shadow-md ${
-                isPast
-                  ? "bg-gray-50 dark:bg-gray-800/50 border-gray-200 dark:border-gray-700"
-                  : isToday
-                    ? "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800"
-                    : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-700"
-              }`}
+              className={`group bg-white dark:bg-[#17181c] rounded-2xl p-4 sm:p-5 border transition-all ${
+                isToday
+                  ? "border-[#2d5bff]/40 bg-[#2d5bff]/[0.02] dark:bg-[#4f77ff]/[0.04]"
+                  : "border-[#e6e3da] dark:border-[#2a2d34] hover:border-[#d3cfc3] dark:hover:border-[#393d47]"
+              } ${isPast ? "opacity-75" : ""}`}
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-3">
-                    {hasChildren && (
-                      <button
-                        onClick={() => toggleSeries(parent.id)}
-                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-1 rounded-md bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600"
-                        title={isExpanded ? "Collapse series" : "Expand series"}
-                      >
-                        {isExpanded ? (
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M5 15l7-7 7 7"
-                            />
-                          </svg>
-                        ) : (
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M9 5l7 7-7 7"
-                            />
-                          </svg>
-                        )}
-                      </button>
-                    )}
-                    <div
-                      className="w-4 h-4 rounded-full"
-                      style={{ backgroundColor: categoryColor }}
-                    ></div>
-                    <h3
-                      className={`font-semibold text-xl ${
-                        isPast
-                          ? "text-gray-600 dark:text-gray-500"
-                          : "text-gray-800 dark:text-gray-100"
-                      }`}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  {hasChildren ? (
+                    <button
+                      onClick={() => toggleSeries(parent.id)}
+                      className="mt-0.5 p-1.5 rounded-lg bg-[#f1efe9] dark:bg-[#202227] text-[#68665f] dark:text-[#9c9b94] hover:text-[#141413] dark:hover:text-[#f4f4f1]"
+                      title={isExpanded ? "Collapse series" : "Expand series"}
                     >
-                      {parent.title}
-                    </h3>
-                    {hasChildren && (
-                      <span className="px-2 py-1 bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300 text-xs rounded-full font-medium flex items-center gap-1">
-                        🔁 Series ({children.length + 1})
-                      </span>
-                    )}
-                    {isToday && (
-                      <span className="px-2 py-1 bg-blue-500 text-white text-xs rounded-full font-medium">
-                        Today
-                      </span>
-                    )}
-                    {isPast && (
-                      <span className="px-2 py-1 bg-gray-400 text-white text-xs rounded-full font-medium">
-                        Past
-                      </span>
-                    )}
-                  </div>
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
+                    </button>
+                  ) : (
+                    <span
+                      className="w-1.5 h-11 rounded-full shrink-0 mt-0.5"
+                      style={{ backgroundColor: categoryColor }}
+                    />
+                  )}
 
-                  <div
-                    className={`space-y-2 text-sm ${
-                      hasChildren ? "ml-10" : ""
-                    } ${
-                      isPast
-                        ? "text-gray-500 dark:text-gray-500"
-                        : "text-gray-600 dark:text-gray-300"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span>📅</span>
-                      <span className="font-medium">
-                        {hasChildren ? "Starts: " : ""}
-                        {eventDate.toLocaleDateString("en-US", {
-                          weekday: "long",
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </span>
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-[#141413] dark:text-[#f4f4f1] truncate">
+                        {parent.title}
+                      </h3>
+                      {isToday && (
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#2d5bff]/10 text-[#2d5bff] dark:text-[#7da0ff]">
+                          Today
+                        </span>
+                      )}
+                      {isPast && (
+                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#f1efe9] dark:bg-[#202227] text-[#68665f] dark:text-[#9c9b94]">
+                          Past
+                        </span>
+                      )}
+                      {hasChildren && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-violet-500/10 text-violet-600 dark:text-violet-400">
+                          <Repeat className="w-3 h-3" />
+                          Series ({children.length + 1})
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-6">
-                      <div className="flex items-center gap-2">
-                        <span>🕐</span>
-                        <span className="font-medium">
-                          {parent.startTime} - {parent.endTime}
-                        </span>
-                      </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#68665f] dark:text-[#9c9b94]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {eventDate.toLocaleDateString("en-US", {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </span>
+
+                      <span className="inline-flex items-center gap-1.5 font-mono-num">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatDisplayTime(
+                          parent.startTime,
+                          user?.time_format
+                        )}{" "}
+                        – {formatDisplayTime(parent.endTime, user?.time_format)}
+                      </span>
 
                       {parent.duration && (
-                        <div className="flex items-center gap-2">
-                          <span>⏱️</span>
-                          <span>{parent.duration}</span>
-                        </div>
+                        <span className="inline-flex items-center gap-1.5 font-mono-num">
+                          <Hourglass className="w-3.5 h-3.5" />
+                          {parent.duration}
+                        </span>
                       )}
 
-                      <div className="flex items-center gap-2">
-                        <span>🏷️</span>
-                        <span>{getCategoryName(parent.category_id)}</span>
-                      </div>
-
-                      {parent.is_recurring && (
-                        <div
-                          className="flex items-center gap-2 text-blue-600 dark:text-blue-400"
-                          title={`Recurs: ${parent.recurrence_rule}`}
-                        >
-                          <span>🔁</span>
-                          <span className="text-xs">
-                            {parent.recurrence_rule?.includes("DAILY")
-                              ? "Daily"
-                              : parent.recurrence_rule?.includes("WEEKLY")
-                                ? "Weekly"
-                                : parent.recurrence_rule?.includes("MONTHLY")
-                                  ? "Monthly"
-                                  : "Recurring"}
-                          </span>
-                        </div>
-                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5" />
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: categoryColor }}
+                        />
+                        {getCategoryName(parent.category_id)}
+                      </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex space-x-2 ml-4 self-center">
+                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                   <button
                     onClick={() => onEdit(parent)}
-                    className="px-4 py-2 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors font-medium shadow-sm hover:shadow"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#e6e3da] dark:border-[#2a2d34] hover:bg-[#f1efe9] dark:hover:bg-[#202227] transition-colors"
                   >
-                    Edit
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
                   </button>
                   <button
                     onClick={() => onDelete(parent.id)}
-                    className="px-4 py-2 bg-red-400 text-white text-sm rounded-lg hover:bg-red-500 transition-colors font-medium shadow-sm hover:shadow"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                   >
-                    Delete
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Render Children if expanded */}
             {isExpanded && hasChildren && (
-              <div className="mt-3 ml-6 pl-6 border-l-2 border-gray-200 dark:border-gray-700/50 space-y-3">
+              <div className="mt-2 ml-6 pl-4 border-l-2 border-[#e6e3da] dark:border-[#2a2d34] space-y-2">
                 {children.map(child => {
-                  const childDate = new Date(child.date + "T00:00:00");
-                  const cIsPast = childDate < today;
-                  const cIsToday =
-                    childDate.toDateString() === today.toDateString();
-
+                  const childDate = parseLocalDate(child.date);
+                  const cIsToday = child.date === todayStr;
                   return (
                     <div
                       key={child.id}
-                      className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${
-                        cIsPast
-                          ? "bg-gray-50 border-gray-100 dark:bg-gray-800/20 dark:border-gray-700/50 text-gray-400 dark:text-gray-500"
-                          : cIsToday
-                            ? "bg-blue-50/50 border-blue-100 dark:bg-blue-900/10 dark:border-blue-800/30 text-blue-800 dark:text-blue-300"
-                            : "bg-white border-gray-200 dark:bg-gray-800 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-blue-200 dark:hover:border-blue-800"
-                      }`}
+                      className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-[#17181c] border border-[#e6e3da] dark:border-[#2a2d34]"
                     >
-                      <div className="flex items-center gap-4">
-                        <div className="flex flex-col items-center justify-center w-12 h-12 bg-gray-100 dark:bg-gray-700 rounded-md">
-                          <span className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-400 leading-none mb-1">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-[#f7f6f2] dark:bg-[#202227] flex flex-col items-center justify-center">
+                          <span className="text-[9px] uppercase font-bold text-[#68665f]">
                             {childDate.toLocaleDateString("en-US", {
                               month: "short",
                             })}
                           </span>
-                          <span className="text-lg font-bold leading-none">
+                          <span className="text-sm font-bold font-mono-num leading-none">
                             {childDate.getDate()}
                           </span>
                         </div>
                         <div>
-                          <div className="font-medium flex items-center gap-2">
+                          <p className="text-xs font-semibold flex items-center gap-1.5">
                             {childDate.toLocaleDateString("en-US", {
                               weekday: "long",
                             })}
                             {cIsToday && (
-                              <span className="text-[10px] uppercase font-bold text-blue-500 bg-blue-100 px-1.5 py-0.5 rounded">
+                              <span className="px-1.5 py-0.5 text-[10px] rounded bg-[#2d5bff]/10 text-[#2d5bff]">
                                 Today
                               </span>
                             )}
-                          </div>
-                          <div className="text-sm opacity-80 flex items-center gap-1">
-                            <span>🕐</span> {child.startTime} - {child.endTime}
-                          </div>
+                          </p>
+                          <p className="text-[11px] font-mono-num text-[#68665f] dark:text-[#9c9b94]">
+                            {formatDisplayTime(
+                              child.startTime,
+                              user?.time_format
+                            )}{" "}
+                            –{" "}
+                            {formatDisplayTime(
+                              child.endTime,
+                              user?.time_format
+                            )}
+                          </p>
                         </div>
                       </div>
-                      <div className="flex space-x-1 opacity-50 hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1">
                         <button
                           onClick={() => onEdit(child)}
-                          className="p-1.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-md"
-                          title="Edit this occurrence"
+                          className="p-1.5 rounded-lg text-[#68665f] hover:text-[#2d5bff]"
                         >
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                            />
-                          </svg>
+                          <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onDelete(child.id)}
-                          className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md"
-                          title="Delete this occurrence"
+                          className="p-1.5 rounded-lg text-[#68665f] hover:text-rose-500"
                         >
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>

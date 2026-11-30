@@ -1,183 +1,281 @@
 import React from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  LayoutDashboard,
+  Calendar,
+  CalendarClock,
+  CheckSquare,
+  Tag,
+  User as UserIcon,
+  Search,
+  Sun,
+  Moon,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+} from "lucide-react";
+import { useAuth } from "./contexts/AuthContext";
+import { authAPI } from "./api";
+
+interface NavbarProps {
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onOpenCommandPalette: () => void;
+}
 
 const navItems = [
-  {
-    name: "Home",
-    path: "/",
-    color: "gray",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-        />
-      </svg>
-    ),
-  },
-  {
-    name: "Calendar",
-    path: "/calendar",
-    color: "blue",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-        />
-      </svg>
-    ),
-  },
-  {
-    name: "Events",
-    path: "/events",
-    color: "green",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-        />
-      </svg>
-    ),
-  },
-  {
-    name: "Todo",
-    path: "/todo",
-    color: "orange",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-  },
-  {
-    name: "Categories",
-    path: "/categories",
-    color: "purple",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"
-        />
-      </svg>
-    ),
-  },
-  {
-    name: "Profile",
-    path: "/profile",
-    color: "indigo",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-        />
-      </svg>
-    ),
-  },
+  { name: "Overview", path: "/", icon: LayoutDashboard },
+  { name: "Calendar", path: "/calendar", icon: Calendar },
+  { name: "Events", path: "/events", icon: CalendarClock },
+  { name: "Tasks", path: "/todo", icon: CheckSquare },
+  { name: "Categories", path: "/categories", icon: Tag },
+  { name: "Profile", path: "/profile", icon: UserIcon },
 ];
 
-const Navbar: React.FC = () => {
+const Navbar: React.FC<NavbarProps> = ({
+  collapsed,
+  onToggleCollapse,
+  onOpenCommandPalette,
+}) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout, updateUser } = useAuth();
 
-  const getColorClasses = (color: string, isActive: boolean) => {
-    if (isActive) {
-      return {
-        text: "text-white",
-        bg: "bg-blue-500",
-        border: "border-blue-500",
-      };
-    } else {
-      const colorMap = {
-        gray: "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200",
-        blue: "text-blue-500 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300",
-        green:
-          "text-green-500 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300",
-        orange:
-          "text-orange-500 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300",
-        purple:
-          "text-purple-500 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300",
-        indigo:
-          "text-indigo-500 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300",
-      };
-
-      return {
-        text: colorMap[color as keyof typeof colorMap],
-        bg: "hover:bg-blue-100 dark:hover:bg-gray-700",
-        border:
-          "border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500",
-      };
+  const toggleTheme = async () => {
+    const nextTheme = user?.theme === "dark" ? "light" : "dark";
+    updateUser({ theme: nextTheme });
+    try {
+      await authAPI.updateProfile({ theme: nextTheme });
+    } catch {
+      // Ignore silent profile sync error
     }
   };
 
+  const initials = (user?.name || "U")
+    .split(" ")
+    .map(w => w[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
   return (
-    <nav className="fixed top-0 left-0 h-full w-20 z-50 bg-white dark:bg-gray-800 shadow-lg border-r border-gray-200 dark:border-gray-700">
-      <div className="flex flex-col items-center py-6">
-        <div className="flex flex-col gap-4">
+    <>
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 h-screen sticky top-0 z-40 bg-white/90 dark:bg-[#141518]/95 backdrop-blur-md border-r border-[#e6e3da] dark:border-[#2a2d34] transition-all duration-200 ${
+          collapsed ? "w-[74px]" : "w-[236px]"
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="flex items-center justify-between px-4 h-16 border-b border-[#e6e3da]/70 dark:border-[#2a2d34]">
+          <Link
+            to="/"
+            className={`flex items-center gap-2.5 overflow-hidden ${
+              collapsed ? "justify-center w-full" : ""
+            }`}
+          >
+            <div className="w-8 h-8 rounded-xl bg-[#2d5bff] text-white flex items-center justify-center shrink-0 shadow-sm shadow-[#2d5bff]/25">
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
+                <rect
+                  x="3"
+                  y="4"
+                  width="18"
+                  height="17"
+                  rx="4"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                />
+                <path
+                  d="M8 2.5V5.5M16 2.5V5.5M3 9.5H21"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <circle cx="15.5" cy="14.5" r="2" fill="currentColor" />
+              </svg>
+            </div>
+            {!collapsed && (
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span className="font-bold text-[15px] tracking-tight text-[#141413] dark:text-[#f4f4f1]">
+                  AppointAI
+                </span>
+              </div>
+            )}
+          </Link>
+
+          {!collapsed && (
+            <button
+              onClick={onToggleCollapse}
+              className="p-1.5 rounded-lg text-[#68665f] dark:text-[#9c9b94] hover:bg-[#f1efe9] dark:hover:bg-[#202227] transition-colors"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Quick Command / Create */}
+        <div className="px-3 pt-3 pb-2 space-y-2">
+          {collapsed ? (
+            <button
+              onClick={onToggleCollapse}
+              className="w-full flex items-center justify-center p-2.5 rounded-xl text-[#68665f] dark:text-[#9c9b94] hover:bg-[#f1efe9] dark:hover:bg-[#202227] transition-colors"
+              title="Expand sidebar"
+              aria-label="Expand sidebar"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+          ) : null}
+
+          <button
+            onClick={onOpenCommandPalette}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227]/70 text-[#68665f] dark:text-[#9c9b94] hover:border-[#d2cec2] dark:hover:border-[#3b3f4a] text-xs font-medium transition-colors ${
+              collapsed ? "justify-center px-0" : "justify-between"
+            }`}
+            title="Command Palette (⌘K)"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="w-3.5 h-3.5" />
+              {!collapsed && <span>Quick search...</span>}
+            </span>
+            {!collapsed && (
+              <kbd className="font-mono-num text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-[#17181c] border border-[#e6e3da] dark:border-[#2a2d34]">
+                ⌘K
+              </kbd>
+            )}
+          </button>
+
+          <button
+            onClick={() => navigate("/events?new=1")}
+            className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#141413] dark:bg-[#f4f4f1] text-white dark:text-[#141413] text-xs font-semibold hover:opacity-90 transition-opacity shadow-xs ${
+              collapsed ? "px-0" : ""
+            }`}
+            title="New Event"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {!collapsed && <span>New Event</span>}
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
           {navItems.map(item => {
+            const Icon = item.icon;
             const isActive = location.pathname === item.path;
-            const colors = getColorClasses(item.color, isActive);
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`p-4 rounded-lg transition-colors border ${colors.text} ${colors.bg} ${colors.border} dark:border-gray-700`}
                 title={item.name}
+                className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-all ${
+                  collapsed ? "justify-center px-0" : ""
+                } ${
+                  isActive
+                    ? "bg-[#2d5bff]/10 dark:bg-[#4f77ff]/15 text-[#2d5bff] dark:text-[#7da0ff] font-semibold"
+                    : "text-[#68665f] dark:text-[#9c9b94] hover:text-[#141413] dark:hover:text-[#f4f4f1] hover:bg-[#f1efe9]/70 dark:hover:bg-[#202227]"
+                }`}
               >
-                <div className={isActive ? "text-white" : ""}>{item.icon}</div>
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 transition-transform group-hover:scale-105 ${
+                    isActive ? "stroke-[2.2]" : "stroke-[1.8]"
+                  }`}
+                />
+                {!collapsed && <span className="truncate">{item.name}</span>}
               </Link>
             );
           })}
+        </nav>
+
+        {/* Bottom Controls + User Card */}
+        <div className="p-3 border-t border-[#e6e3da]/80 dark:border-[#2a2d34] space-y-2">
+          <button
+            onClick={toggleTheme}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-[#68665f] dark:text-[#9c9b94] hover:text-[#141413] dark:hover:text-[#f4f4f1] hover:bg-[#f1efe9]/70 dark:hover:bg-[#202227] transition-colors ${
+              collapsed ? "justify-center px-0" : ""
+            }`}
+            title="Toggle light/dark mode"
+          >
+            {user?.theme === "dark" ? (
+              <Sun className="w-4 h-4 shrink-0" />
+            ) : (
+              <Moon className="w-4 h-4 shrink-0" />
+            )}
+            {!collapsed && (
+              <span>{user?.theme === "dark" ? "Light mode" : "Dark mode"}</span>
+            )}
+          </button>
+
+          <div
+            className={`flex items-center gap-2.5 p-2 rounded-xl bg-[#f7f6f2] dark:bg-[#202227]/80 border border-[#e6e3da]/80 dark:border-[#2a2d34] ${
+              collapsed ? "justify-center" : ""
+            }`}
+          >
+            <Link
+              to="/profile"
+              className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#2d5bff] to-[#6366f1] text-white text-xs font-bold flex items-center justify-center shrink-0"
+              title={user?.name || "Profile"}
+            >
+              {initials}
+            </Link>
+            {!collapsed && (
+              <>
+                <Link to="/profile" className="flex-1 min-w-0">
+                  <div className="text-xs font-semibold text-[#141413] dark:text-[#f4f4f1] truncate">
+                    {user?.name || "Account"}
+                  </div>
+                  <div className="text-[11px] text-[#68665f] dark:text-[#9c9b94] truncate">
+                    {user?.email || ""}
+                  </div>
+                </Link>
+                <button
+                  onClick={logout}
+                  className="p-1.5 rounded-lg text-[#68665f] dark:text-[#9c9b94] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-    </nav>
+      </aside>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#141518]/95 backdrop-blur-md border-t border-[#e6e3da] dark:border-[#2a2d34] px-2 py-1.5 flex items-center justify-around">
+        {navItems.slice(0, 5).map(item => {
+          const Icon = item.icon;
+          const isActive = location.pathname === item.path;
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium transition-colors ${
+                isActive
+                  ? "text-[#2d5bff] dark:text-[#7da0ff]"
+                  : "text-[#68665f] dark:text-[#9c9b94]"
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span>{item.name}</span>
+            </Link>
+          );
+        })}
+        <Link
+          to="/profile"
+          className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-medium transition-colors ${
+            location.pathname === "/profile"
+              ? "text-[#2d5bff] dark:text-[#7da0ff]"
+              : "text-[#68665f] dark:text-[#9c9b94]"
+          }`}
+        >
+          <UserIcon className="w-5 h-5" />
+          <span>Profile</span>
+        </Link>
+      </nav>
+    </>
   );
 };
 

@@ -10,50 +10,44 @@ interface EventStatsProps {
 }
 
 export const EventStats: React.FC<EventStatsProps> = ({ stats }) => {
+  const items = [
+    {
+      label: "Total Events",
+      value: stats.total,
+      color: "text-[#141413] dark:text-[#f4f4f1]",
+    },
+    {
+      label: "Upcoming",
+      value: stats.upcoming,
+      color: "text-[#2d5bff] dark:text-[#7da0ff]",
+    },
+    {
+      label: "This Month",
+      value: stats.thisMonth,
+      color: "text-emerald-600 dark:text-emerald-400",
+    },
+    {
+      label: "Past",
+      value: stats.past,
+      color: "text-[#68665f] dark:text-[#9c9b94]",
+    },
+  ];
+
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-      <div className="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-900/30 dark:to-blue-800/30 rounded-lg p-4">
-        <h3 className="font-semibold text-blue-800 dark:text-blue-300 text-sm">
-          Total
-        </h3>
-        <p className="text-2xl font-bold text-blue-900 dark:text-blue-100">
-          {stats.total}
-        </p>
-        <p className="text-xs text-blue-600 dark:text-blue-400">Events</p>
-      </div>
-      <div className="bg-gradient-to-r from-green-50 to-green-100 dark:from-green-900/30 dark:to-green-800/30 rounded-lg p-4">
-        <h3 className="font-semibold text-green-800 dark:text-green-300 text-sm">
-          Upcoming
-        </h3>
-        <p className="text-2xl font-bold text-green-900 dark:text-green-100">
-          {stats.upcoming}
-        </p>
-        <p className="text-xs text-green-600 dark:text-green-400">
-          Scheduled
-        </p>
-      </div>
-      <div className="bg-gradient-to-r from-purple-50 to-purple-100 dark:from-purple-900/30 dark:to-purple-800/30 rounded-lg p-4">
-        <h3 className="font-semibold text-purple-800 dark:text-purple-300 text-sm">
-          Past
-        </h3>
-        <p className="text-2xl font-bold text-purple-900 dark:text-purple-100">
-          {stats.past}
-        </p>
-        <p className="text-xs text-purple-600 dark:text-purple-400">
-          Completed
-        </p>
-      </div>
-      <div className="bg-gradient-to-r from-orange-50 to-orange-100 dark:from-orange-900/30 dark:to-orange-800/30 rounded-lg p-4">
-        <h3 className="font-semibold text-orange-800 dark:text-orange-300 text-sm">
-          This Month
-        </h3>
-        <p className="text-2xl font-bold text-orange-900 dark:text-orange-100">
-          {stats.thisMonth}
-        </p>
-        <p className="text-xs text-orange-600 dark:text-orange-400">
-          Events
-        </p>
-      </div>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {items.map(item => (
+        <div
+          key={item.label}
+          className="bg-white dark:bg-[#17181c] rounded-2xl p-4 border border-[#e6e3da] dark:border-[#2a2d34]"
+        >
+          <p className="text-xs font-medium text-[#68665f] dark:text-[#9c9b94]">
+            {item.label}
+          </p>
+          <p className={`mt-1 text-2xl font-bold font-mono-num ${item.color}`}>
+            {item.value}
+          </p>
+        </div>
+      ))}
     </div>
   );
 };

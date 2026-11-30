@@ -1,5 +1,6 @@
 import React from "react";
 import type { Event, Category } from "../../types";
+import { X } from "lucide-react";
 
 interface EventFormProps {
   newEvent: Partial<Event>;
@@ -27,49 +28,64 @@ export const EventForm: React.FC<EventFormProps> = ({
   onSubmit,
 }) => {
   return (
-    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-700 dark:to-gray-700 border-2 border-blue-200 dark:border-gray-600 rounded-xl p-6 mb-6 shadow-lg animate-in slide-in-from-top-2 duration-300">
-      <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-4">
-        {editingEvent ? "Edit Event" : "Add New Event"}
-      </h3>
+    <div className="bg-white dark:bg-[#17181c] border border-[#2d5bff]/30 dark:border-[#4f77ff]/30 rounded-2xl p-6 shadow-sm animate-modal-in">
+      <div className="flex items-center justify-between mb-5">
+        <div>
+          <h3 className="text-base font-bold text-[#141413] dark:text-[#f4f4f1]">
+            {editingEvent ? "Edit Event" : "Schedule New Event"}
+          </h3>
+          <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+            Set time, category, and optional recurrence
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="p-1.5 rounded-lg text-[#68665f] hover:bg-[#f1efe9] dark:hover:bg-[#202227]"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-xs font-semibold mb-1.5">
             Event Title *
           </label>
           <input
             type="text"
             value={newEvent.title || ""}
             onChange={e => setNewEvent({ ...newEvent, title: e.target.value })}
-            placeholder="Enter event title"
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white"
+            placeholder="e.g., Weekly Design Critique"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
           />
         </div>
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Date *
-          </label>
+          <label className="block text-xs font-semibold mb-1.5">Date *</label>
           <input
             type="date"
             value={newEvent.date || ""}
             onChange={e => setNewEvent({ ...newEvent, date: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
           />
         </div>
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Category
-          </label>
+          <label className="block text-xs font-semibold mb-1.5">Category</label>
           <select
             value={newEvent.category_id || ""}
             onChange={e =>
               setNewEvent({
                 ...newEvent,
-                category_id: e.target.value ? parseInt(e.target.value) : undefined,
+                category_id: e.target.value
+                  ? parseInt(e.target.value)
+                  : undefined,
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
           >
-            <option value="">Select a category</option>
+            <option value="">Uncategorized</option>
             {categories.map(category => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -77,15 +93,48 @@ export const EventForm: React.FC<EventFormProps> = ({
             ))}
           </select>
         </div>
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-xs font-semibold mb-1.5">
+            Start Time *
+          </label>
+          <input
+            type="time"
+            value={newEvent.startTime || ""}
+            onChange={e =>
+              setNewEvent({ ...newEvent, startTime: e.target.value })
+            }
+            className="w-full px-3.5 py-2 text-sm font-mono-num rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1.5">
+            End Time *
+          </label>
+          <input
+            type="time"
+            value={newEvent.endTime || ""}
+            onChange={e =>
+              setNewEvent({ ...newEvent, endTime: e.target.value })
+            }
+            className="w-full px-3.5 py-2 text-sm font-mono-num rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+          />
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold mb-1.5">
             Recurrence
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-3">
             <select
               value={recurrenceType}
-              onChange={e => setRecurrenceType(e.target.value as any)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white"
+              onChange={e =>
+                setRecurrenceType(
+                  e.target.value as "NONE" | "DAILY" | "WEEKLY" | "MONTHLY"
+                )
+              }
+              className="flex-1 px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
             >
               <option value="NONE">Does not repeat</option>
               <option value="DAILY">Daily</option>
@@ -95,50 +144,30 @@ export const EventForm: React.FC<EventFormProps> = ({
             {recurrenceType !== "NONE" && (
               <input
                 type="date"
-                placeholder="Until (optional)"
                 value={recurrenceEnd}
                 onChange={e => setRecurrenceEnd(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-white"
+                className="flex-1 px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
                 title="Recurrence end date (optional)"
               />
             )}
           </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Start Time *
-          </label>
-          <input
-            type="time"
-            value={newEvent.startTime || ""}
-            onChange={e => setNewEvent({ ...newEvent, startTime: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            End Time *
-          </label>
-          <input
-            type="time"
-            value={newEvent.endTime || ""}
-            onChange={e => setNewEvent({ ...newEvent, endTime: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
       </div>
-      <div className="flex gap-3 mt-6">
+
+      <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-[#e6e3da] dark:border-[#2a2d34]">
         <button
-          onClick={onSubmit}
-          className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-medium"
-        >
-          {editingEvent ? "Update Event" : "Add Event"}
-        </button>
-        <button
+          type="button"
           onClick={onCancel}
-          className="px-6 py-2 bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors font-medium"
+          className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#e6e3da] dark:border-[#2a2d34] hover:bg-[#f1efe9] dark:hover:bg-[#202227]"
         >
           Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onSubmit}
+          className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#2d5bff] hover:bg-[#234be0] text-white shadow-xs"
+        >
+          {editingEvent ? "Update Event" : "Create Event"}
         </button>
       </div>
     </div>

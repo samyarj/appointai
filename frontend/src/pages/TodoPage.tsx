@@ -1,18 +1,44 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { todoAPI, categoryAPI } from "../api";
 import { useRefresh } from "../contexts/RefreshContext";
-
+import { useAuth } from "../contexts/AuthContext";
+import { useToast } from "../contexts/ToastContext";
 import type { Todo as TodoItem, Category } from "../types";
+import {
+  formatDisplayDate,
+  isTodoOverdue,
+  parseLocalDate,
+} from "../utils/date";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { TodoStats } from "../components/todos/TodoStats";
 import { TodoForm } from "../components/todos/TodoForm";
+import {
+  Plus,
+  Search,
+  X,
+  Check,
+  Clock,
+  Calendar,
+  Edit3,
+  Trash2,
+  CheckSquare,
+  AlertCircle,
+} from "lucide-react";
 
-const Todo: React.FC = () => {
+const TodoPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { refreshKey } = useRefresh();
+  const { user } = useAuth();
+  const toast = useToast();
+
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(
+    () => searchParams.get("new") === "1"
+  );
   const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "completed">("all");
   const [sortBy, setSortBy] = useState<"priority" | "dueDate" | "created">(
     "priority"
@@ -25,117 +51,88 @@ const Todo: React.FC = () => {
     due_date: "",
     category_id: undefined,
   });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [actionStatus, setActionStatus] = useState<{
-    type: "idle" | "loading" | "success" | "error";
-    message: string;
-  }>({ type: "idle", message: "" });
+  const [loading, setLoading] = useState(true);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
     message: string;
     onConfirm: () => void;
-    onCancel: () => void;
   }>({
     isOpen: false,
     title: "",
     message: "",
     onConfirm: () => {},
-    onCancel: () => {},
   });
 
   useEffect(() => {
-    loadTodos();
-    loadCategories();
-  }, [refreshKey]);
+    if (searchParams.get("new") === "1") {
+      setShowAddForm(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
-  const loadTodos = async () => {
-    setLoading(true);
-    setError(null);
+  const loadData = async () => {
     try {
-      const data = await todoAPI.getTodos();
-      setTodos(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load todos");
+      const [todosData, categoriesData] = await Promise.all([
+        todoAPI.getTodos(),
+        categoryAPI.getCategories(),
+      ]);
+      setTodos(todosData);
+      setCategories(categoriesData);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to load tasks");
     } finally {
       setLoading(false);
     }
   };
 
-  const loadCategories = async () => {
-    try {
-      const data = await categoryAPI.getCategories();
-      setCategories(data);
-    } catch (e) {
-      console.error("Failed to load categories:", e);
-    }
-  };
+  useEffect(() => {
+    loadData();
+  }, [refreshKey]);
 
-  const showStatus = (type: "success" | "error", message: string) => {
-    setActionStatus({ type, message });
-    setTimeout(
-      () => {
-        setActionStatus({ type: "idle", message: "" });
-      },
-      type === "success" ? 3000 : 5000
-    );
-  };
-
-  // Helper function to show confirmation dialog
-  const showConfirmDialog = (
-    title: string,
-    message: string,
-    onConfirm: () => void
-  ) => {
-    setConfirmDialog({
-      isOpen: true,
-      title,
-      message,
-      onConfirm: () => {
-        onConfirm();
-        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-      },
-      onCancel: () => {
-        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
-      },
+  const resetForm = () => {
+    setShowAddForm(false);
+    setEditingTodo(null);
+    setNewTodo({
+      title: "",
+      description: "",
+      priority: "medium",
+      estimated_duration: "",
+      due_date: "",
+      category_id: undefined,
     });
   };
 
-  const handleAddTodo = async () => {
+  const handleSaveTodo = async () => {
     if (!newTodo.title?.trim()) {
-      showStatus("error", "Todo title cannot be empty.");
+      toast.error("Task title cannot be empty.");
       return;
     }
 
-    setActionStatus({ type: "loading", message: "Creating todo..." });
+    const payload = {
+      title: newTodo.title.trim(),
+      description: newTodo.description?.trim() || undefined,
+      priority: newTodo.priority || "medium",
+      estimated_duration: newTodo.estimated_duration?.trim() || undefined,
+      due_date: newTodo.due_date || undefined,
+      category_id: newTodo.category_id,
+    };
 
     try {
-      const todoData = {
-        title: newTodo.title.trim(),
-        description: newTodo.description || "",
-        priority: newTodo.priority || "medium",
-        estimated_duration: newTodo.estimated_duration || "",
-        due_date: newTodo.due_date || "",
-        category_id: newTodo.category_id,
-      };
-
-      const createdTodo = await todoAPI.createTodo(todoData);
-      setTodos([...todos, createdTodo]);
-      setNewTodo({
-        title: "",
-        description: "",
-        priority: "medium",
-        estimated_duration: "",
-        due_date: "",
-        category_id: undefined,
-      });
-      setShowAddForm(false);
-      showStatus("success", "Todo created successfully!");
-    } catch (e) {
-      const errorMessage =
-        e instanceof Error ? e.message : "Failed to create todo";
-      showStatus("error", errorMessage);
+      if (editingTodo) {
+        const updated = await todoAPI.updateTodo(editingTodo.id, payload);
+        setTodos(prev =>
+          prev.map(t => (t.id === editingTodo.id ? updated : t))
+        );
+        toast.success("Task updated");
+      } else {
+        const created = await todoAPI.createTodo(payload);
+        setTodos(prev => [...prev, created]);
+        toast.success("Task created");
+      }
+      resetForm();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to save task");
     }
   };
 
@@ -143,617 +140,344 @@ const Todo: React.FC = () => {
     setEditingTodo(todo);
     setNewTodo({
       title: todo.title,
-      description: todo.description,
-      priority: todo.priority,
-      estimated_duration: todo.estimated_duration,
-      due_date: todo.due_date,
+      description: todo.description || "",
+      priority: todo.priority || "medium",
+      estimated_duration: todo.estimated_duration || "",
+      due_date: todo.due_date || "",
       category_id: todo.category_id,
     });
     setShowAddForm(true);
   };
 
-  const handleUpdateTodo = async () => {
-    if (!editingTodo || !newTodo.title?.trim()) {
-      showStatus("error", "Todo title cannot be empty.");
-      return;
-    }
-
-    setActionStatus({ type: "loading", message: "Updating todo..." });
-
-    try {
-      const todoData = {
-        title: newTodo.title.trim(),
-        description: newTodo.description || "",
-        priority: newTodo.priority || "medium",
-        estimated_duration: newTodo.estimated_duration || "",
-        due_date: newTodo.due_date || "",
-        category_id: newTodo.category_id,
-      };
-
-      const updatedTodo = await todoAPI.updateTodo(editingTodo.id, todoData);
-      setTodos(
-        todos.map(todo => (todo.id === editingTodo.id ? updatedTodo : todo))
-      );
-      setEditingTodo(null);
-      setNewTodo({
-        title: "",
-        description: "",
-        priority: "medium",
-        estimated_duration: "",
-        due_date: "",
-        category_id: undefined,
-      });
-      setShowAddForm(false);
-      showStatus("success", "Todo updated successfully!");
-    } catch (e) {
-      const errorMessage =
-        e instanceof Error ? e.message : "Failed to update todo";
-      showStatus("error", errorMessage);
-    }
-  };
-
   const handleToggleComplete = async (todo: TodoItem) => {
-    setActionStatus({ type: "loading", message: "Updating todo..." });
     try {
-      const updatedTodo = await todoAPI.updateTodo(todo.id, {
+      const updated = await todoAPI.updateTodo(todo.id, {
         completed: !todo.completed,
       });
-      setTodos(todos.map(t => (t.id === todo.id ? updatedTodo : t)));
-      showStatus(
-        "success",
-        `Todo marked as ${!todo.completed ? "completed" : "pending"}!`
+      setTodos(prev => prev.map(t => (t.id === todo.id ? updated : t)));
+      toast.success(
+        updated.completed ? "Marked as completed" : "Marked as pending"
       );
-    } catch (e) {
-      const errorMessage =
-        e instanceof Error ? e.message : "Failed to update todo";
-      showStatus("error", errorMessage);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to update task");
     }
   };
 
-  const handleDeleteTodo = async (id: number) => {
+  const handleDeleteTodo = (id: number) => {
     const todo = todos.find(t => t.id === id);
-    const todoName = todo ? todo.title : "this todo";
-
-    showConfirmDialog(
-      "Delete Todo",
-      `Are you sure you want to delete "${todoName}"? This action cannot be undone.`,
-      async () => {
-        setActionStatus({ type: "loading", message: "Deleting todo..." });
-
+    setConfirmDialog({
+      isOpen: true,
+      title: "Delete Task",
+      message: `Are you sure you want to delete "${todo?.title || "this task"}"?`,
+      onConfirm: async () => {
         try {
           await todoAPI.deleteTodo(id);
-          setTodos(todos.filter(todo => todo.id !== id));
-          showStatus("success", "Todo deleted successfully!");
-        } catch (e) {
-          const errorMessage =
-            e instanceof Error ? e.message : "Failed to delete todo";
-          showStatus("error", errorMessage);
+          setTodos(prev => prev.filter(t => t.id !== id));
+          toast.success("Task deleted");
+        } catch (e: unknown) {
+          toast.error(e instanceof Error ? e.message : "Failed to delete");
+        } finally {
+          setConfirmDialog(p => ({ ...p, isOpen: false }));
         }
+      },
+    });
+  };
+
+  const priorityOrder: Record<string, number> = { high: 3, medium: 2, low: 1 };
+
+  const filteredTodos = todos
+    .filter(todo => {
+      if (filter === "pending" && todo.completed) return false;
+      if (filter === "completed" && !todo.completed) return false;
+      if (
+        searchQuery.trim() &&
+        !todo.title.toLowerCase().includes(searchQuery.trim().toLowerCase()) &&
+        !(todo.description || "")
+          .toLowerCase()
+          .includes(searchQuery.trim().toLowerCase())
+      ) {
+        return false;
       }
-    );
-  };
-
-  const priorityColors = {
-    low: "bg-green-100 text-green-800 border-green-200",
-    medium: "bg-yellow-100 text-yellow-800 border-yellow-200",
-    high: "bg-red-100 text-red-800 border-red-200",
-  };
-
-  const priorityOrder = { high: 3, medium: 2, low: 1 };
-
-  const getFilteredAndSortedTodos = () => {
-    let filtered = todos;
-
-    // Apply filter
-    if (filter === "pending") {
-      filtered = todos.filter(todo => !todo.completed);
-    } else if (filter === "completed") {
-      filtered = todos.filter(todo => todo.completed);
-    }
-
-    // Apply sort
-    filtered.sort((a, b) => {
+      return true;
+    })
+    .sort((a, b) => {
       if (sortBy === "priority") {
-        const aPriority = a.priority || "medium";
-        const bPriority = b.priority || "medium";
-        return priorityOrder[bPriority] - priorityOrder[aPriority];
-      } else if (sortBy === "dueDate") {
+        return (
+          (priorityOrder[b.priority || "medium"] || 2) -
+          (priorityOrder[a.priority || "medium"] || 2)
+        );
+      }
+      if (sortBy === "dueDate") {
         if (!a.due_date && !b.due_date) return 0;
         if (!a.due_date) return 1;
         if (!b.due_date) return -1;
-        return new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
-      } else if (sortBy === "created") {
-        const aCreated = a.createdAt || "";
-        const bCreated = b.createdAt || "";
-        return new Date(bCreated).getTime() - new Date(aCreated).getTime();
+        return (
+          parseLocalDate(a.due_date).getTime() -
+          parseLocalDate(b.due_date).getTime()
+        );
       }
-      return 0;
+      const aCreated = a.createdAt || a.created_at || "";
+      const bCreated = b.createdAt || b.created_at || "";
+      return new Date(bCreated).getTime() - new Date(aCreated).getTime();
     });
 
-    return filtered;
+  const stats = {
+    total: todos.length,
+    completed: todos.filter(t => t.completed).length,
+    pending: todos.filter(t => !t.completed).length,
+    overdue: todos.filter(t => isTodoOverdue(t.due_date, t.completed)).length,
   };
 
-  const getStats = () => {
-    const total = todos.length;
-    const completed = todos.filter(t => t.completed).length;
-    const pending = total - completed;
-    const overdue = todos.filter(
-      t => !t.completed && t.due_date && new Date(t.due_date) < new Date()
-    ).length;
-
-    return { total, completed, pending, overdue };
-  };
-
-  const getCategoryName = (categoryId?: number) => {
-    if (!categoryId) return "Uncategorized";
-    const category = categories.find(c => c.id === categoryId);
-    return category ? category.name : "Unknown";
-  };
-
-  const filteredTodos = getFilteredAndSortedTodos();
-  const stats = getStats();
+  const getCategory = (id?: number) => categories.find(c => c.id === id);
 
   return (
-    <>
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg flex-1 flex flex-col overflow-hidden h-full">
-        {/* Header */}
-        <div className="p-6 pb-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-          <div className="flex justify-between items-center mb-6">
-            <h1 className="text-3xl font-bold text-gray-800 dark:text-white">
-              Todo List
-            </h1>
-            <button
-              onClick={() => setShowAddForm(!showAddForm)}
-              className={`px-4 py-2 rounded-lg transition-colors flex items-center gap-2 ${
-                showAddForm
-                  ? "bg-gray-500 text-white hover:bg-gray-600"
-                  : "bg-blue-500 text-white hover:bg-blue-600"
-              }`}
-            >
-              {showAddForm ? (
-                <>
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                  Cancel
-                </>
-              ) : (
-                <>
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
-                  Add Todo
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Status Display */}
-          {actionStatus.type !== "idle" && (
-            <div className="mb-4">
-              {actionStatus.type === "loading" && (
-                <div className="flex items-center text-blue-600 bg-blue-50 p-3 rounded-lg">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
-                  {actionStatus.message}
-                </div>
-              )}
-              {actionStatus.type === "success" && (
-                <div className="flex items-center text-green-600 bg-green-50 p-3 rounded-lg">
-                  <svg
-                    className="w-4 h-4 mr-2"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  {actionStatus.message}
-                </div>
-              )}
-              {actionStatus.type === "error" && (
-                <div className="flex items-center text-red-600 bg-red-50 p-3 rounded-lg">
-                  <svg
-                    className="w-4 h-4 mr-2"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  {actionStatus.message}
-                </div>
-              )}
-            </div>
-          )}
-
-          <TodoStats stats={stats} />
-
-          {/* Filters and Sort */}
-          <div className="flex flex-wrap gap-4 items-center">
-            <div className="flex gap-2">
-              <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                Filter:
-              </label>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  filter === "all"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setFilter("all")}
-              >
-                All
-              </button>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  filter === "pending"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setFilter("pending")}
-              >
-                Pending
-              </button>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  filter === "completed"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setFilter("completed")}
-              >
-                Completed
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                Sort by:
-              </label>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  sortBy === "priority"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setSortBy("priority")}
-              >
-                Priority
-              </button>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  sortBy === "dueDate"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setSortBy("dueDate")}
-              >
-                Due Date
-              </button>
-              <button
-                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                  sortBy === "created"
-                    ? "bg-blue-500 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-                onClick={() => setSortBy("created")}
-              >
-                Created
-              </button>
-            </div>
-            <div className="text-sm text-gray-500 dark:text-gray-500">
-              Showing {filteredTodos.length} todos
-            </div>
-          </div>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Tasks
+          </h1>
+          <p className="text-xs text-[#68665f] dark:text-[#9c9b94] mt-0.5">
+            Track priorities, deadlines, and daily action items
+          </p>
         </div>
 
-        {/* Todo List */}
-        <div className="flex-1 overflow-auto p-6">
-          {loading ? (
-            <div className="text-center py-12">
-              <svg
-                className="w-16 h-16 text-gray-300 mx-auto mb-4 animate-spin"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              <p className="text-gray-500">Loading todos...</p>
-            </div>
-          ) : error ? (
-            <div className="text-center py-12">
-              <svg
-                className="w-16 h-16 text-red-400 mx-auto mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-              <h3 className="text-lg font-medium text-gray-500 mb-2">
-                Error loading todos
-              </h3>
-              <p className="text-gray-400">{error}</p>
-              <button
-                onClick={loadTodos}
-                className="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-              >
-                Retry
-              </button>
-            </div>
+        <button
+          onClick={() => (showAddForm ? resetForm() : setShowAddForm(true))}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+            showAddForm
+              ? "border border-[#e6e3da] dark:border-[#2a2d34] bg-white dark:bg-[#17181c]"
+              : "bg-[#2d5bff] hover:bg-[#234be0] text-white shadow-xs"
+          }`}
+        >
+          {showAddForm ? (
+            <>
+              <X className="w-3.5 h-3.5" /> Close Form
+            </>
           ) : (
             <>
-              {/* Add/Edit Todo Form */}
-              {showAddForm && (
-                <TodoForm
-                  newTodo={newTodo}
-                  setNewTodo={setNewTodo}
-                  categories={categories}
-                  editingTodo={editingTodo}
-                  onCancel={() => {
-                    setShowAddForm(false);
-                    setEditingTodo(null);
-                    setNewTodo({
-                      title: "",
-                      description: "",
-                      priority: "medium",
-                      estimated_duration: "",
-                      due_date: "",
-                      category_id: undefined,
-                    });
-                  }}
-                  onSubmit={editingTodo ? handleUpdateTodo : handleAddTodo}
-                />
-              )}
-
-              {/* Todos List */}
-              {filteredTodos.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4">
-                  {filteredTodos.map(todo => {
-                    const isOverdue =
-                      todo.due_date &&
-                      new Date(todo.due_date) < new Date() &&
-                      !todo.completed;
-
-                    return (
-                      <div
-                        key={todo.id}
-                        className={`group bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700 hover:shadow-xl transition-all duration-300 hover:border-blue-200 dark:hover:border-blue-700 hover:-translate-y-1 ${
-                          todo.completed
-                            ? "bg-gray-50 dark:bg-gray-900/50 border-gray-200 dark:border-gray-700 opacity-75"
-                            : isOverdue
-                              ? "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/40"
-                              : ""
-                        }`}
-                      >
-                        <div className="flex items-start gap-4">
-                          <button
-                            onClick={() => handleToggleComplete(todo)}
-                            className={`mt-1 w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${
-                              todo.completed
-                                ? "bg-green-500 border-green-500 text-white"
-                                : "border-gray-300 dark:border-gray-600 hover:border-green-400 dark:hover:border-green-400 text-gray-400 dark:text-gray-500"
-                            }`}
-                          >
-                            {todo.completed && (
-                              <svg
-                                className="w-4 h-4"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
-                              >
-                                <path
-                                  fillRule="evenodd"
-                                  d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                  clipRule="evenodd"
-                                />
-                              </svg>
-                            )}
-                          </button>
-
-                          <div className="flex-1">
-                            <div className="flex flex-wrap items-center gap-2 mb-3">
-                              <h3
-                                className={`text-lg font-semibold ${
-                                  todo.completed
-                                    ? "line-through text-gray-500 dark:text-gray-500"
-                                    : "text-gray-800 dark:text-gray-100"
-                                }`}
-                              >
-                                {todo.title}
-                              </h3>
-                              <span
-                                className={`px-2 py-1 text-xs rounded-full border ${
-                                  priorityColors[todo.priority || "medium"]
-                                }`}
-                              >
-                                {todo.priority || "Medium"}
-                              </span>
-                              <span className="px-2 py-1 text-xs bg-purple-100 text-purple-600 rounded-full">
-                                {getCategoryName(todo.category_id)}
-                              </span>
-                              {isOverdue && (
-                                <span className="px-2 py-1 text-xs bg-red-100 text-red-600 rounded-full">
-                                  Overdue
-                                </span>
-                              )}
-                            </div>
-
-                            {todo.description && (
-                              <p
-                                className={`text-sm mb-3 ${
-                                  todo.completed
-                                    ? "text-gray-400 dark:text-gray-500"
-                                    : "text-gray-600 dark:text-gray-300"
-                                }`}
-                              >
-                                {todo.description}
-                              </p>
-                            )}
-
-                            <div className="flex flex-wrap gap-4 text-xs text-gray-500 dark:text-gray-400">
-                              {todo.estimated_duration && (
-                                <span className="flex items-center gap-1">
-                                  <svg
-                                    className="w-3 h-3"
-                                    fill="currentColor"
-                                    viewBox="0 0 20 20"
-                                  >
-                                    <path
-                                      fillRule="evenodd"
-                                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
-                                      clipRule="evenodd"
-                                    />
-                                  </svg>
-                                  {todo.estimated_duration}
-                                </span>
-                              )}
-                              {todo.due_date && (
-                                <span className="flex items-center gap-1">
-                                  <svg
-                                    className="w-3 h-3"
-                                    fill="currentColor"
-                                    viewBox="0 0 20 20"
-                                  >
-                                    <path
-                                      fillRule="evenodd"
-                                      d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
-                                      clipRule="evenodd"
-                                    />
-                                  </svg>
-                                  Due:{" "}
-                                  {new Date(todo.due_date).toLocaleDateString()}
-                                </span>
-                              )}
-                              {todo.createdAt && (
-                                <span className="flex items-center gap-1">
-                                  <svg
-                                    className="w-3 h-3"
-                                    fill="currentColor"
-                                    viewBox="0 0 20 20"
-                                  >
-                                    <path
-                                      fillRule="evenodd"
-                                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
-                                      clipRule="evenodd"
-                                    />
-                                  </svg>
-                                  Created:{" "}
-                                  {new Date(
-                                    todo.createdAt
-                                  ).toLocaleDateString()}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => handleEditTodo(todo)}
-                              className="p-2 text-gray-400 hover:text-blue-500 transition-colors"
-                              title="Edit todo"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
-                              >
-                                <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-                              </svg>
-                            </button>
-                            <button
-                              onClick={() => handleDeleteTodo(todo.id)}
-                              className="p-2 text-gray-400 hover:text-red-500 transition-colors"
-                              title="Delete todo"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
-                              >
-                                <path
-                                  fillRule="evenodd"
-                                  d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                                  clipRule="evenodd"
-                                />
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-12">
-                  <div className="text-gray-400 dark:text-gray-600 text-6xl mb-4">
-                    📝
-                  </div>
-                  <h3 className="text-lg font-medium text-gray-500 dark:text-gray-400 mb-2">
-                    No todos found
-                  </h3>
-                  <p className="text-gray-400 dark:text-gray-500 mb-6">
-                    {filter === "all"
-                      ? "Create your first todo to get started"
-                      : `No ${filter} todos found`}
-                  </p>
-                  <button
-                    onClick={() => setShowAddForm(true)}
-                    className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                  >
-                    Add Todo
-                  </button>
-                </div>
-              )}
+              <Plus className="w-3.5 h-3.5" /> Add Task
             </>
           )}
+        </button>
+      </div>
+
+      <TodoStats stats={stats} />
+
+      {/* Search + Filter Bar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-[#17181c] p-3.5 rounded-2xl border border-[#e6e3da] dark:border-[#2a2d34]">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 text-[#68665f] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search tasks..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:border-[#2d5bff]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-0.5 rounded-xl bg-[#f1efe9] dark:bg-[#202227]">
+            {(["all", "pending", "completed"] as const).map(f => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all ${
+                  filter === f
+                    ? "bg-white dark:bg-[#17181c] text-[#141413] dark:text-[#f4f4f1] shadow-2xs"
+                    : "text-[#68665f] dark:text-[#9c9b94]"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={sortBy}
+            onChange={e =>
+              setSortBy(e.target.value as "priority" | "dueDate" | "created")
+            }
+            className="px-3 py-1.5 text-xs font-medium rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227]"
+          >
+            <option value="priority">Sort: Priority</option>
+            <option value="dueDate">Sort: Due Date</option>
+            <option value="created">Sort: Recently Added</option>
+          </select>
         </div>
       </div>
+
+      {showAddForm && (
+        <TodoForm
+          newTodo={newTodo}
+          setNewTodo={setNewTodo}
+          categories={categories}
+          editingTodo={editingTodo}
+          onCancel={resetForm}
+          onSubmit={handleSaveTodo}
+        />
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map(i => (
+            <div
+              key={i}
+              className="h-20 rounded-2xl bg-white dark:bg-[#17181c] border border-[#e6e3da] dark:border-[#2a2d34] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : filteredTodos.length > 0 ? (
+        <div className="space-y-2.5">
+          {filteredTodos.map(todo => {
+            const overdue = isTodoOverdue(todo.due_date, todo.completed);
+            const cat = getCategory(todo.category_id);
+
+            return (
+              <div
+                key={todo.id}
+                className={`group bg-white dark:bg-[#17181c] rounded-2xl p-4 sm:p-5 border transition-all ${
+                  todo.completed
+                    ? "border-[#e6e3da]/70 dark:border-[#2a2d34]/70 opacity-70"
+                    : overdue
+                      ? "border-rose-300 dark:border-rose-800/60 bg-rose-50/30 dark:bg-rose-950/10"
+                      : "border-[#e6e3da] dark:border-[#2a2d34] hover:border-[#d3cfc3] dark:hover:border-[#393d47]"
+                }`}
+              >
+                <div className="flex items-start gap-3.5">
+                  <button
+                    onClick={() => handleToggleComplete(todo)}
+                    className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                      todo.completed
+                        ? "bg-emerald-500 border-emerald-500 text-white"
+                        : "border-[#c7c3b8] dark:border-[#3e424d] hover:border-emerald-500"
+                    }`}
+                    aria-label={`Mark ${todo.title} as ${
+                      todo.completed ? "pending" : "completed"
+                    }`}
+                  >
+                    {todo.completed && <Check className="w-3.5 h-3.5" />}
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3
+                        className={`text-sm sm:text-base font-semibold ${
+                          todo.completed
+                            ? "line-through text-[#68665f]"
+                            : "text-[#141413] dark:text-[#f4f4f1]"
+                        }`}
+                      >
+                        {todo.title}
+                      </h3>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold capitalize ${
+                          todo.priority === "high"
+                            ? "bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400"
+                            : todo.priority === "low"
+                              ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400"
+                        }`}
+                      >
+                        {todo.priority || "medium"}
+                      </span>
+
+                      {cat && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#f7f6f2] dark:bg-[#202227] border border-[#e6e3da] dark:border-[#2a2d34]">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: cat.color || "#2d5bff" }}
+                          />
+                          {cat.name}
+                        </span>
+                      )}
+
+                      {overdue && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">
+                          <AlertCircle className="w-3 h-3" /> Overdue
+                        </span>
+                      )}
+                    </div>
+
+                    {todo.description && (
+                      <p className="mt-1 text-xs text-[#68665f] dark:text-[#9c9b94]">
+                        {todo.description}
+                      </p>
+                    )}
+
+                    {(todo.due_date || todo.estimated_duration) && (
+                      <div className="flex flex-wrap items-center gap-4 mt-2.5 text-[11px] font-mono-num text-[#68665f] dark:text-[#9c9b94]">
+                        {todo.due_date && (
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            Due:{" "}
+                            {formatDisplayDate(
+                              todo.due_date,
+                              user?.date_format
+                            )}
+                          </span>
+                        )}
+                        {todo.estimated_duration && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {todo.estimated_duration}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => handleEditTodo(todo)}
+                      className="p-2 rounded-lg text-[#68665f] hover:text-[#2d5bff] hover:bg-[#f1efe9] dark:hover:bg-[#202227]"
+                      title="Edit task"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteTodo(todo.id)}
+                      className="p-2 rounded-lg text-[#68665f] hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      title="Delete task"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-[#17181c] rounded-2xl border border-dashed border-[#e6e3da] dark:border-[#2a2d34] py-14 text-center">
+          <CheckSquare className="w-10 h-10 mx-auto text-[#68665f]/50 mb-3" />
+          <h3 className="text-sm font-semibold">No tasks found</h3>
+          <p className="text-xs text-[#68665f] dark:text-[#9c9b94] mt-1 mb-4">
+            {filter === "all"
+              ? "Create your first task to start tracking progress."
+              : `No ${filter} tasks right now.`}
+          </p>
+          <button
+            onClick={() => setShowAddForm(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2d5bff] text-white text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Task
+          </button>
+        </div>
+      )}
 
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}
         title={confirmDialog.title}
         message={confirmDialog.message}
         onConfirm={confirmDialog.onConfirm}
-        onCancel={confirmDialog.onCancel}
+        onCancel={() => setConfirmDialog(p => ({ ...p, isOpen: false }))}
       />
-    </>
+    </div>
   );
 };
 
-export default Todo;
+export default TodoPage;

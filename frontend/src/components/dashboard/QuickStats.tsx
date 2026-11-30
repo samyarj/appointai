@@ -1,87 +1,83 @@
 import React from "react";
+import { Calendar, CheckCircle2, Tag, Clock } from "lucide-react";
 
 interface QuickStatsProps {
   stats: {
-    events: { total: number; totalHours: number };
-    todos: { completed: number };
+    events: { total: number; today: number; totalHours: number };
+    todos: { completed: number; total: number };
     categories: { total: number };
   };
 }
 
 export const QuickStats: React.FC<QuickStatsProps> = ({ stats }) => {
+  const cards = [
+    {
+      label: "Total Events",
+      value: String(stats.events.total),
+      sub: `${stats.events.today} scheduled today`,
+      icon: Calendar,
+      accent: "text-[#2d5bff] dark:text-[#7da0ff]",
+      bgIcon: "bg-[#2d5bff]/10 dark:bg-[#4f77ff]/15",
+    },
+    {
+      label: "Tasks Completed",
+      value: `${stats.todos.completed}/${stats.todos.total}`,
+      sub:
+        stats.todos.total > 0
+          ? `${Math.round((stats.todos.completed / stats.todos.total) * 100)}% completion rate`
+          : "No tasks yet",
+      icon: CheckCircle2,
+      accent: "text-emerald-600 dark:text-emerald-400",
+      bgIcon: "bg-emerald-500/10 dark:bg-emerald-500/15",
+    },
+    {
+      label: "Categories",
+      value: String(stats.categories.total),
+      sub: "Color-coded labels",
+      icon: Tag,
+      accent: "text-violet-600 dark:text-violet-400",
+      bgIcon: "bg-violet-500/10 dark:bg-violet-500/15",
+    },
+    {
+      label: "Time Scheduled",
+      value: `${stats.events.totalHours.toFixed(1)}h`,
+      sub: "Total planned duration",
+      icon: Clock,
+      accent: "text-[#e05a47] dark:text-[#f06e5b]",
+      bgIcon: "bg-[#e05a47]/10 dark:bg-[#f06e5b]/15",
+    },
+  ];
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      <div className="bg-gradient-to-r from-blue-50 to-blue-100 dark:from-blue-900/30 dark:to-blue-800/30 rounded-xl p-6 border border-blue-200 dark:border-blue-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-blue-600 dark:text-blue-400 text-sm font-medium">
-              Total Events
-            </p>
-            <p className="text-2xl font-bold text-blue-800 dark:text-blue-200">
-              {stats.events.total}
-            </p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {cards.map(card => {
+        const Icon = card.icon;
+        return (
+          <div
+            key={card.label}
+            className="bg-white dark:bg-[#17181c] rounded-2xl p-5 border border-[#e6e3da] dark:border-[#2a2d34] hover:border-[#d3cfc3] dark:hover:border-[#393d47] transition-all shadow-2xs"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-[#68665f] dark:text-[#9c9b94]">
+                  {card.label}
+                </p>
+                <p className="mt-1.5 text-2xl font-bold font-mono-num tracking-tight text-[#141413] dark:text-[#f4f4f1]">
+                  {card.value}
+                </p>
+                <p className="mt-1 text-[11px] text-[#68665f] dark:text-[#9c9b94]">
+                  {card.sub}
+                </p>
+              </div>
+              <div
+                className={`w-10 h-10 rounded-xl ${card.bgIcon} ${card.accent} flex items-center justify-center shrink-0`}
+              >
+                <Icon className="w-5 h-5" />
+              </div>
+            </div>
           </div>
-          <div className="bg-blue-500 rounded-full p-3">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-gradient-to-r from-green-50 to-green-100 dark:from-green-900/30 dark:to-green-800/30 rounded-xl p-6 border border-green-200 dark:border-green-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-green-600 dark:text-green-400 text-sm font-medium">
-              Completed Todos
-            </p>
-            <p className="text-2xl font-bold text-green-800 dark:text-green-200">
-              {stats.todos.completed}
-            </p>
-          </div>
-          <div className="bg-green-500 rounded-full p-3">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-gradient-to-r from-purple-50 to-purple-100 dark:from-purple-900/30 dark:to-purple-800/30 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-purple-600 dark:text-purple-400 text-sm font-medium">
-              Categories
-            </p>
-            <p className="text-2xl font-bold text-purple-800 dark:text-purple-200">
-              {stats.categories.total}
-            </p>
-          </div>
-          <div className="bg-purple-500 rounded-full p-3">
-            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-gradient-to-r from-orange-50 to-orange-100 dark:from-orange-900/30 dark:to-orange-800/30 rounded-xl p-6 border border-orange-200 dark:border-orange-800">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-orange-600 dark:text-orange-400 text-sm font-medium">
-              Event Hours
-            </p>
-            <p className="text-2xl font-bold text-orange-800 dark:text-orange-200">
-              {stats.events.totalHours.toFixed(1)}h
-            </p>
-          </div>
-          <div className="bg-orange-500 rounded-full p-3">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-        </div>
-      </div>
+        );
+      })}
     </div>
   );
 };

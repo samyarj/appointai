@@ -1,4 +1,6 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { CalendarDays, ArrowUpRight } from "lucide-react";
 
 interface CalendarOverviewProps {
   stats: {
@@ -11,36 +13,85 @@ interface CalendarOverviewProps {
   };
 }
 
-export const CalendarOverview: React.FC<CalendarOverviewProps> = ({ stats }) => {
+export const CalendarOverview: React.FC<CalendarOverviewProps> = ({
+  stats,
+}) => {
+  const rows = [
+    {
+      label: "Today",
+      value: stats.events.today,
+      color: "bg-[#2d5bff] dark:bg-[#4f77ff]",
+      max: Math.max(stats.events.month, 4),
+    },
+    {
+      label: "This Week",
+      value: stats.events.week,
+      color: "bg-emerald-500",
+      max: Math.max(stats.events.month, 6),
+    },
+    {
+      label: "This Month",
+      value: stats.events.month,
+      color: "bg-violet-500",
+      max: Math.max(stats.events.month, 10),
+    },
+  ];
+
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 border border-gray-200 dark:border-gray-700">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xl font-bold text-gray-800 dark:text-white">
-          Calendar Overview
-        </h3>
-        <div className="bg-blue-500 rounded-full p-2">
-          <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
+    <div className="bg-white dark:bg-[#17181c] rounded-2xl p-6 border border-[#e6e3da] dark:border-[#2a2d34] shadow-2xs">
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#2d5bff]/10 dark:bg-[#4f77ff]/15 text-[#2d5bff] dark:text-[#7da0ff] flex items-center justify-center">
+            <CalendarDays className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold text-[#141413] dark:text-[#f4f4f1]">
+              Calendar Horizon
+            </h3>
+            <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+              Scheduled volume across periods
+            </p>
+          </div>
         </div>
+        <Link
+          to="/calendar"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[#2d5bff] dark:text-[#7da0ff] hover:underline"
+        >
+          Open <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
       </div>
+
       <div className="space-y-4">
-        <div className="flex justify-between items-center">
-          <span className="text-gray-600 dark:text-gray-400">Today's Events</span>
-          <span className="font-semibold text-blue-600 dark:text-blue-400">{stats.events.today}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-gray-600 dark:text-gray-400">This Week</span>
-          <span className="font-semibold text-green-600 dark:text-green-400">{stats.events.week}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-gray-600 dark:text-gray-400">This Month</span>
-          <span className="font-semibold text-purple-600 dark:text-purple-400">{stats.events.month}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-gray-600 dark:text-gray-400">Total Hours Scheduled</span>
-          <span className="font-semibold text-orange-600 dark:text-orange-400">{stats.events.totalHours.toFixed(1)}h</span>
-        </div>
+        {rows.map(row => {
+          const pct = Math.min(100, Math.round((row.value / row.max) * 100));
+          return (
+            <div key={row.label} className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-[#68665f] dark:text-[#9c9b94]">
+                  {row.label}
+                </span>
+                <span className="font-semibold font-mono-num text-[#141413] dark:text-[#f4f4f1]">
+                  {row.value} {row.value === 1 ? "event" : "events"}
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#f1efe9] dark:bg-[#202227] overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${row.color} transition-all duration-500`}
+                  style={{ width: `${row.value > 0 ? Math.max(8, pct) : 0}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-5 pt-4 border-t border-[#e6e3da] dark:border-[#2a2d34] flex items-center justify-between text-xs">
+        <span className="text-[#68665f] dark:text-[#9c9b94]">
+          Total Hours Scheduled
+        </span>
+        <span className="font-semibold font-mono-num text-[#e05a47] dark:text-[#f06e5b]">
+          {stats.events.totalHours.toFixed(1)}h
+        </span>
       </div>
     </div>
   );

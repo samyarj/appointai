@@ -1,5 +1,6 @@
 import React from "react";
 import type { Todo, Category } from "../../types";
+import { X } from "lucide-react";
 
 interface TodoFormProps {
   newTodo: Partial<Todo>;
@@ -19,49 +20,63 @@ export const TodoForm: React.FC<TodoFormProps> = ({
   onSubmit,
 }) => {
   return (
-    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-700 dark:to-gray-700 border-2 border-blue-200 dark:border-gray-600 rounded-xl p-6 mb-6 shadow-lg animate-in slide-in-from-top-2 duration-300">
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-bold text-gray-800 dark:text-white">
-          {editingTodo ? "Edit Todo" : "Add New Todo"}
-        </h2>
+    <div className="bg-white dark:bg-[#17181c] border border-[#2d5bff]/30 dark:border-[#4f77ff]/30 rounded-2xl p-6 shadow-sm animate-modal-in">
+      <div className="flex items-center justify-between mb-5">
+        <div>
+          <h2 className="text-base font-bold text-[#141413] dark:text-[#f4f4f1]">
+            {editingTodo ? "Edit Task" : "Create New Task"}
+          </h2>
+          <p className="text-xs text-[#68665f] dark:text-[#9c9b94]">
+            Add priority, category, and an optional due date
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="p-1.5 rounded-lg text-[#68665f] hover:bg-[#f1efe9] dark:hover:bg-[#202227]"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Title *
-          </label>
+          <label className="block text-xs font-semibold mb-1.5">Title *</label>
           <input
             type="text"
             value={newTodo.title || ""}
             onChange={e => setNewTodo({ ...newTodo, title: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Enter todo title"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+            placeholder="e.g., Finish quarterly report"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Priority
-          </label>
-          <select
-            value={newTodo.priority || "medium"}
-            onChange={e =>
-              setNewTodo({
-                ...newTodo,
-                priority: e.target.value as Todo["priority"],
-              })
-            }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
+          <label className="block text-xs font-semibold mb-1.5">Priority</label>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(["low", "medium", "high"] as const).map(p => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setNewTodo({ ...newTodo, priority: p })}
+                className={`py-2 rounded-xl text-xs font-semibold capitalize border transition-all ${
+                  (newTodo.priority || "medium") === p
+                    ? p === "high"
+                      ? "bg-rose-500 text-white border-rose-500"
+                      : p === "medium"
+                        ? "bg-amber-500 text-white border-amber-500"
+                        : "bg-emerald-500 text-white border-emerald-500"
+                    : "bg-[#f7f6f2] dark:bg-[#202227] border-[#e6e3da] dark:border-[#2a2d34] text-[#68665f] dark:text-[#9c9b94]"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="md:col-span-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label className="block text-xs font-semibold mb-1.5">
             Description
           </label>
           <textarea
@@ -69,27 +84,27 @@ export const TodoForm: React.FC<TodoFormProps> = ({
             onChange={e =>
               setNewTodo({ ...newTodo, description: e.target.value })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            rows={3}
-            placeholder="Enter description (optional)"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff] resize-none"
+            rows={2}
+            placeholder="Optional details..."
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Category
-          </label>
+          <label className="block text-xs font-semibold mb-1.5">Category</label>
           <select
             value={newTodo.category_id || ""}
             onChange={e =>
               setNewTodo({
                 ...newTodo,
-                category_id: e.target.value ? parseInt(e.target.value) : undefined,
+                category_id: e.target.value
+                  ? parseInt(e.target.value)
+                  : undefined,
               })
             }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
           >
-            <option value="">Select category (optional)</option>
+            <option value="">Uncategorized</option>
             {categories.map(category => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -98,47 +113,53 @@ export const TodoForm: React.FC<TodoFormProps> = ({
           </select>
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Estimated Duration
-          </label>
-          <input
-            type="text"
-            value={newTodo.estimated_duration || ""}
-            onChange={e =>
-              setNewTodo({ ...newTodo, estimated_duration: e.target.value })
-            }
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="e.g., 2 hours, 30 min"
-          />
-        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">
+              Est. Duration
+            </label>
+            <input
+              type="text"
+              value={newTodo.estimated_duration || ""}
+              onChange={e =>
+                setNewTodo({ ...newTodo, estimated_duration: e.target.value })
+              }
+              className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+              placeholder="e.g. 45m"
+            />
+          </div>
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Due Date
-          </label>
-          <input
-            type="date"
-            value={newTodo.due_date || ""}
-            onChange={e => setNewTodo({ ...newTodo, due_date: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">
+              Due Date
+            </label>
+            <input
+              type="date"
+              value={newTodo.due_date || ""}
+              onChange={e =>
+                setNewTodo({ ...newTodo, due_date: e.target.value })
+              }
+              className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#e6e3da] dark:border-[#2a2d34] bg-[#f7f6f2] dark:bg-[#202227] focus:outline-none focus:ring-2 focus:ring-[#2d5bff]/30 focus:border-[#2d5bff]"
+            />
+          </div>
         </div>
       </div>
 
-      <div className="flex gap-3 mt-6 pt-4 border-t border-gray-200">
+      <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-[#e6e3da] dark:border-[#2a2d34]">
         <button
+          type="button"
           onClick={onCancel}
-          className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+          className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#e6e3da] dark:border-[#2a2d34] hover:bg-[#f1efe9] dark:hover:bg-[#202227]"
         >
           Cancel
         </button>
         <button
+          type="button"
           onClick={onSubmit}
           disabled={!newTodo.title?.trim()}
-          className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
+          className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#2d5bff] hover:bg-[#234be0] text-white disabled:opacity-50"
         >
-          {editingTodo ? "Update Todo" : "Add Todo"}
+          {editingTodo ? "Update Task" : "Create Task"}
         </button>
       </div>
     </div>

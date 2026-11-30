@@ -1,32 +1,28 @@
-// Centralized API utility for frontend
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-// We no longer store authToken in localStorage for security reasons.
-// The backend uses httpOnly cookies.
-const getAuthToken = (): string | null => {
-  return null;
-};
-
-export const setAuthToken = (_token: string): void => {
-  // Intentionally left blank. Token is managed via httpOnly cookies.
+export const setAuthToken = (token: string): void => {
+  void token;
+  // Token is managed via httpOnly cookies by the backend.
 };
 
 export const removeAuthToken = (): void => {
-  // Intentionally left blank. Backend should handle cookie clearance if implemented,
-  // or cookie will expire.
+  // Handled via cookie expiry / backend session.
 };
 
-// Get user info from localStorage
 export const getUserInfo = (): {
   id: number;
   name: string;
   email: string;
 } | null => {
   const userStr = localStorage.getItem("userInfo");
-  return userStr ? JSON.parse(userStr) : null;
+  if (!userStr) return null;
+  try {
+    return JSON.parse(userStr);
+  } catch {
+    return null;
+  }
 };
 
-// Set user info in localStorage
 export const setUserInfo = (userInfo: {
   id: number;
   name: string;
@@ -35,23 +31,45 @@ export const setUserInfo = (userInfo: {
   localStorage.setItem("userInfo", JSON.stringify(userInfo));
 };
 
-// Remove user info from localStorage
 export const removeUserInfo = (): void => {
   localStorage.removeItem("userInfo");
 };
 
+/**
+ * Convert FastAPI JSON / Pydantic error responses into readable messages.
+ */
+function parseErrorMessage(
+  rawText: string,
+  fallback = "Request failed"
+): string {
+  if (!rawText) return fallback;
+  try {
+    const parsed = JSON.parse(rawText);
+    if (typeof parsed?.detail === "string") {
+      return parsed.detail;
+    }
+    if (Array.isArray(parsed?.detail) && parsed.detail.length > 0) {
+      return parsed.detail
+        .map((err: { loc?: (string | number)[]; msg?: string }) => {
+          const field = err.loc ? err.loc[err.loc.length - 1] : null;
+          return field ? `${field}: ${err.msg}` : err.msg || "Validation error";
+        })
+        .join(", ");
+    }
+    if (typeof parsed?.message === "string") {
+      return parsed.message;
+    }
+  } catch {
+    // Plain text response
+  }
+  return rawText;
+}
+
 export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
-  const token = getAuthToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
 
-  // Add Authorization header if token exists
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  // Merge with existing headers
   if (options.headers) {
     Object.assign(headers, options.headers);
   }
@@ -63,24 +81,23 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
   });
 
   if (res.status === 401) {
-    // Token expired or invalid, redirect to login
     removeAuthToken();
     removeUserInfo();
-    window.location.href = "/login";
+    if (window.location.pathname !== "/login") {
+      window.location.href = "/login";
+    }
     throw new Error("Authentication required");
   }
 
   if (!res.ok) {
     const errorText = await res.text();
-    throw new Error(errorText);
+    throw new Error(parseErrorMessage(errorText, `Error ${res.status}`));
   }
 
   return res.json();
 }
 
-// Authentication specific API calls
 export const authAPI = {
-  // Login with email and password
   login: async (email: string, password: string) => {
     const response = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
@@ -93,13 +110,12 @@ export const authAPI = {
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(error);
+      throw new Error(parseErrorMessage(error, "Invalid email or password"));
     }
 
     return response.json();
   },
 
-  // Register new user
   register: async (name: string, email: string, password: string) => {
     const response = await fetch(`${API_URL}/auth/register`, {
       method: "POST",
@@ -112,18 +128,16 @@ export const authAPI = {
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(error);
+      throw new Error(parseErrorMessage(error, "Registration failed"));
     }
 
     return response.json();
   },
 
-  // Get current user info
   getCurrentUser: async () => {
     return await fetchAPI("/api/auth/me");
   },
 
-  // Update user profile
   updateProfile: async (
     profileData: Partial<{
       name: string;
@@ -151,31 +165,26 @@ export const authAPI = {
   },
 };
 
-// Check if user is authenticated
 export const isAuthenticated = (): boolean => {
   return !!getUserInfo();
 };
 
-// Category API functions
 export const categoryAPI = {
-  // Get all categories
   getCategories: async () => {
-    return await fetchAPI("/api/categories");
+    return await fetchAPI("/api/categories/");
   },
 
-  // Create a new category
   createCategory: async (categoryData: {
     name: string;
     color?: string;
     description?: string;
   }) => {
-    return await fetchAPI("/api/categories", {
+    return await fetchAPI("/api/categories/", {
       method: "POST",
       body: JSON.stringify(categoryData),
     });
   },
 
-  // Update an existing category
   updateCategory: async (
     categoryId: number,
     categoryData: Partial<{
@@ -190,7 +199,6 @@ export const categoryAPI = {
     });
   },
 
-  // Delete a category
   deleteCategory: async (categoryId: number) => {
     return await fetchAPI(`/api/categories/${categoryId}`, {
       method: "DELETE",
@@ -198,14 +206,22 @@ export const categoryAPI = {
   },
 };
 
-// Todo API functions
+function sanitizeTodoPayload<T extends Record<string, unknown>>(data: T): T {
+  const cleaned: Record<string, unknown> = { ...data };
+  if (cleaned.due_date === "") {
+    delete cleaned.due_date;
+  }
+  if (cleaned.estimated_duration === "") {
+    delete cleaned.estimated_duration;
+  }
+  return cleaned as T;
+}
+
 export const todoAPI = {
-  // Get all todos for current user
   getTodos: async () => {
-    return await fetchAPI("/api/todos");
+    return await fetchAPI("/api/todos/");
   },
 
-  // Create a new todo
   createTodo: async (todoData: {
     title: string;
     description?: string;
@@ -214,13 +230,12 @@ export const todoAPI = {
     due_date?: string;
     category_id?: number;
   }) => {
-    return await fetchAPI("/api/todos", {
+    return await fetchAPI("/api/todos/", {
       method: "POST",
-      body: JSON.stringify(todoData),
+      body: JSON.stringify(sanitizeTodoPayload(todoData)),
     });
   },
 
-  // Update an existing todo
   updateTodo: async (
     todoId: number,
     todoData: Partial<{
@@ -235,11 +250,10 @@ export const todoAPI = {
   ) => {
     return await fetchAPI(`/api/todos/${todoId}`, {
       method: "PUT",
-      body: JSON.stringify(todoData),
+      body: JSON.stringify(sanitizeTodoPayload(todoData)),
     });
   },
 
-  // Delete a todo
   deleteTodo: async (todoId: number) => {
     return await fetchAPI(`/api/todos/${todoId}`, {
       method: "DELETE",
@@ -247,14 +261,11 @@ export const todoAPI = {
   },
 };
 
-// Event API functions
 export const eventAPI = {
-  // Get all events for current user
   getEvents: async () => {
-    return await fetchAPI("/api/events");
+    return await fetchAPI("/api/events/");
   },
 
-  // Create a new event
   createEvent: async (eventData: {
     title: string;
     date: string;
@@ -265,13 +276,12 @@ export const eventAPI = {
     is_recurring?: boolean;
     recurrence_rule?: string;
   }) => {
-    return await fetchAPI("/api/events", {
+    return await fetchAPI("/api/events/", {
       method: "POST",
       body: JSON.stringify(eventData),
     });
   },
 
-  // Update an existing event
   updateEvent: async (
     eventId: number,
     eventData: Partial<{
@@ -291,7 +301,6 @@ export const eventAPI = {
     });
   },
 
-  // Delete an event
   deleteEvent: async (eventId: number) => {
     return await fetchAPI(`/api/events/${eventId}`, {
       method: "DELETE",
@@ -299,7 +308,6 @@ export const eventAPI = {
   },
 };
 
-// Chat API functions
 export const chatAPI = {
   sendMessage: async (message: string, localTime: string) => {
     return await fetchAPI("/api/chat", {

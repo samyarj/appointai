@@ -62,7 +62,7 @@ const useDebouncedProfileUpdate = (delay: number = 350) => {
 };
 
 const ProfilePage: React.FC = () => {
-  const { logout, updateUser } = useAuth();
+  const { user: authUser, logout, updateUser } = useAuth();
   const { refreshKey } = useRefresh();
   const [user, setUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>("profile");
@@ -293,7 +293,8 @@ const ProfilePage: React.FC = () => {
                     { id: "auto", label: "Match System", icon: Monitor },
                   ].map(option => {
                     const Icon = option.icon;
-                    const active = (user?.theme || "light") === option.id;
+                    const active =
+                      (authUser?.theme || user?.theme || "light") === option.id;
                     return (
                       <button
                         key={option.id}
